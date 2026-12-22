@@ -1,0 +1,8 @@
+{
+  "_comment": "Runways are looked up in profiles/airports/<ICAO>.json (facility cache) or read live with the MSFS SDK DLL. dep_runway/arr_runway may be omitted: the longest / best-wind runway is chosen.",
+  "origin": "EDDS",
+  "destination": "EDDM",
+  "dep_runway": "25",
+  "arr_runway": "26L",
+  "cruise_alt_ft": 7000
+}

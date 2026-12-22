@@ -1,0 +1,14 @@
+{
+  "_comment": "Full plan with explicit runway data (no facility reader needed). Positions WGS84, heading TRUE, metres/feet.",
+  "origin": "EDDS",
+  "destination": "EDDM",
+  "cruise_alt_ft": 7000,
+  "dep_runway": {"ident": "25", "threshold_lat": 48.6911, "threshold_lon": 9.2160, "heading_true": 252.0,
+                 "length_m": 3345, "width_m": 45, "elevation_ft": 1276},
+  "arr_runway": {"ident": "26L", "threshold_lat": 48.3500, "threshold_lon": 11.7500, "heading_true": 262.0,
+                 "length_m": 4000, "width_m": 60, "elevation_ft": 1486},
+  "waypoints": [
+    {"lat": 48.5, "lon": 10.4, "name": "MID1"}
+  ],
+  "parking": {"lat": 48.3538, "lon": 11.7861}
+}

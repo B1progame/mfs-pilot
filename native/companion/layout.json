@@ -1,0 +1,19 @@
+{
+  "content": [
+    {
+      "path": "html_ui/icons/toolbar/ICON_TOOLBAR_MFS_PILOT_ATC.svg",
+      "size": 146,
+      "date": 134379165330000000
+    },
+    {
+      "path": "html_ui/InGamePanels/MfsPilotAtc/MfsPilotAtc.html",
+      "size": 1119,
+      "date": 134379165330000000
+    },
+    {
+      "path": "html_ui/InGamePanels/MfsPilotAtc/MfsPilotAtc.js",
+      "size": 6084,
+      "date": 134379165330000000
+    }
+  ]
+}

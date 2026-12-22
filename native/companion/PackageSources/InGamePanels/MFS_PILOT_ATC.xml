@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SimBase.Document Type="InGamePanels" version="1,0">
+  <Filename>MFS_PILOT_ATC.spb</Filename>
+  <InGamePanels.InGamePanelDefinition id="PANEL_MFS_PILOT_ATC"
+      Name="MFS Pilot ATC"
+      url="html_ui/InGamePanels/MfsPilotAtc/MfsPilotAtc.html"
+      resizeDirections="Both"
+      minWidth="24" minHeight="16"
+      defaultWidth="32" defaultHeight="24"
+      defaultTop="5" defaultRight="2"
+      icon="ICON_TOOLBAR_MFS_PILOT_ATC"
+      buttonVisible="true" />
+</SimBase.Document>

@@ -1,0 +1,65 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>MFS Pilot</title>
+<style>
+:root{--bg:#0d1117;--panel:#11161d;--line:#21262d;--tx:#c9d1d9;--mut:#8b949e;--acc:#5ba4d6;--ok:#56b886;--warn:#d6a85b;--bad:#e5645f}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:14px/1.5 "Segoe UI",system-ui,sans-serif;user-select:none}
+main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px}
+h1{font-weight:500;font-size:22px;margin:0;letter-spacing:.06em}
+#st{color:var(--mut);min-height:1.5em;text-align:center}
+.card{width:min(620px,94%);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 0}
+.row{display:grid;grid-template-columns:22px 210px 1fr;gap:8px;align-items:center;padding:6px 16px}
+.row .d{color:var(--mut);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ic{width:14px;height:14px;border-radius:50%;border:2px solid #30363d;justify-self:center}
+.run .ic{border-color:var(--acc);border-top-color:transparent;animation:r .9s linear infinite}
+.ok .ic{background:var(--ok);border-color:var(--ok)}
+.warn .ic{background:var(--warn);border-color:var(--warn)}
+.fail .ic{background:var(--bad);border-color:var(--bad)}
+.pending{opacity:.45}
+@keyframes r{to{transform:rotate(360deg)}}
+#err{display:none;width:min(620px,94%);border:1px solid var(--bad);border-radius:10px;padding:12px 16px;background:#1a1012}
+#err b{color:var(--bad)} #err div{color:var(--tx);margin-top:4px;user-select:text}
+.btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+button{background:none;border:1px solid #30363d;color:var(--tx);padding:6px 14px;border-radius:6px;cursor:pointer;font:inherit}
+button:hover{border-color:var(--acc)} button.pri{border-color:var(--acc);color:var(--acc)}
+pre{display:none;width:min(820px,96%);height:30vh;overflow:auto;background:#010409;border:1px solid var(--line);border-radius:6px;padding:10px;font:12px Consolas,monospace;color:var(--mut);margin:0;user-select:text;white-space:pre-wrap}
+small{color:#6e7681;text-align:center}
+</style>
+<main>
+<svg class="mark" viewBox="4 4 56 56" width="72" height="72" aria-hidden="true" style="display:block;margin:0 auto 10px"><path d="M9 55 Q13 41 26 37.5" fill="none" stroke="#2dd4bf" stroke-width="3.2" stroke-linecap="round"/><path d="M48.8 15.2 L48.2 19.3 L41.4 26.7 L45.1 43.1 L42.4 45.8 L35.3 32.7 L29.6 37.7 L30.0 44.1 L28.3 45.8 L24.7 39.3 L18.2 35.7 L19.9 34.0 L26.3 34.4 L31.3 28.7 L18.2 21.6 L20.9 18.9 L37.3 22.6 L44.7 15.8Z" fill="#f5f8f8" stroke="#f5f8f8" stroke-width=".6" stroke-linejoin="round"/></svg>
+<h1>MFS PILOT</h1>
+<div id="st">Starte ...</div>
+<div class="card" id="steps"></div>
+<div id="err"><b id="et"></b><div id="eh"></div></div>
+<div class="btns">
+<button id="retry" class="pri">Wiederholen</button>
+<button id="logb">Log anzeigen</button>
+<button id="adm">Als Administrator neu starten</button>
+<button id="fs">Vollbild (F11)</button>
+<button id="top">Immer im Vordergrund</button>
+</div>
+<pre id="log"></pre>
+<small>Notaus: Strg+Alt+K (global) oder F12 (im Fenster). Schliessen versteckt die App im Tray; Beenden ueber das Tray-Menue.</small>
+</main>
+<script>
+const T=window.__TAURI__, $=id=>document.getElementById(id);
+const log=$('log');
+function render(s){
+  $('steps').innerHTML=s.steps.map(x=>`<div class="row ${x.state}"><span class="ic"></span><span>${x.label}</span><span class="d" title="${(x.detail||'').replace(/"/g,'&quot;')}">${x.detail||''}</span></div>`).join('');
+  const e=$('err');
+  if(s.error){e.style.display='block';$('et').textContent=s.error.title;$('eh').textContent=s.error.hint;
+    log.style.display='block';log.scrollTop=log.scrollHeight}
+  else e.style.display='none';
+}
+T.event.listen('setup-state',e=>render(e.payload));
+T.event.listen('backend-status',e=>$('st').textContent=e.payload);
+T.event.listen('backend-log',e=>{const near=log.scrollTop+log.clientHeight>=log.scrollHeight-30;
+  log.textContent+=e.payload+'\n';if(near)log.scrollTop=log.scrollHeight});
+T.core.invoke('get_state').then(render);
+T.core.invoke('get_log').then(l=>{log.textContent=l.join('\n')+'\n';log.scrollTop=log.scrollHeight});
+$('retry').onclick=()=>{$('st').textContent='Neuer Versuch ...';T.core.invoke('retry')};
+$('logb').onclick=()=>{log.style.display=log.style.display==='block'?'none':'block';log.scrollTop=log.scrollHeight};
+$('adm').onclick=()=>T.core.invoke('relaunch_admin');
+$('fs').onclick=()=>T.core.invoke('toggle_fullscreen');
+$('top').onclick=()=>T.core.invoke('toggle_on_top').then(v=>$('top').classList.toggle('pri',v));
+</script>
+</html>

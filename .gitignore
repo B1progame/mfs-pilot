@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+runs/
+backups/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+node_modules/
+*.exe
+*.dll
+*.egg-info/
+profiles/auto/
+profiles/airports/
+HANDOFF.md
+RESHADE-UND-ADDONS.md
+assets/icon-old.png
