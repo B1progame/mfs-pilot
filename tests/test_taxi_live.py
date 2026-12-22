@@ -172,7 +172,7 @@ def test_cruise_rate_stays_at_least_2x_with_autopilot():
     from mfs_pilot.types import Phase
     sim = build_demo("c172", seed=1)[0]
     st = sim.read()
-    st.on_ground, st.alt_agl_ft, st.q_rate, st.bank_deg = False, 6000.0, 12.0, 8.0
+    st.on_ground, st.alt_agl_ft, st.q_rate, st.bank_deg = False, 6000.0, 25.0, 20.0
     pol = RatePolicy(max_rate=16.0, cruise_min_rate=2.0)
     assert pol.safety_cap(st, Phase.CRUISE, ap_engaged=True, hand_fly=False)[0] == 2.0
     assert pol.safety_cap(st, Phase.CRUISE, ap_engaged=False, hand_fly=True)[0] == 1.0
@@ -255,3 +255,16 @@ def test_climb_with_autopilot_keeps_time_compression_in_small_turns():
     st.bank_deg = 22.0
     assert p.safety_cap(st, Phase.CLIMB, ap_engaged=True, hand_fly=False)[0] == 2.0
     assert p.safety_cap(st, Phase.CLIMB, ap_engaged=False, hand_fly=True)[0] == 1.0
+
+
+def test_wind_wobble_does_not_slow_the_sim_with_autopilot():
+    from mfs_pilot.cli import build_demo
+    from mfs_pilot.pilot import RatePolicy
+    from mfs_pilot.types import Phase
+    st = build_demo("c172", seed=1)[0].read()
+    st.on_ground, st.alt_agl_ft, st.vs_fpm = False, 6000.0, 300.0
+    st.bank_deg, st.r_rate, st.p_rate, st.q_rate = 9.0, 2.0, 18.0, 11.0
+    p = RatePolicy(max_rate=4.0, cruise_min_rate=2.0)
+    assert p.safety_cap(st, Phase.CRUISE, ap_engaged=True, hand_fly=False)[0] == 16.0
+    assert p.target(st, Phase.CRUISE, ap_engaged=True, hand_fly=False) == 4.0
+    assert p.safety_cap(st, Phase.CRUISE, ap_engaged=False, hand_fly=True)[0] == 1.0

@@ -62,7 +62,7 @@ def test_safety_cap_per_phase_and_lead_time():
     for kw in ({"atc_pending": True}, {"recent_go_around": True}, {"engine_out": True}, {"turn_pending": True}):
         assert p.safety_cap(st(), Phase.CRUISE, ap_engaged=True, hand_fly=False, **kw)[0] == 1.0
     assert p.safety_cap(st(), Phase.CRUISE, ap_engaged=False, hand_fly=True)[0] == p.hand_fly_max
-    assert p.safety_cap(st(p_rate=20.0), Phase.CRUISE, ap_engaged=True, hand_fly=False)[0] == 1.0
+    assert p.safety_cap(st(p_rate=40.0), Phase.CRUISE, ap_engaged=True, hand_fly=False)[0] == 1.0
 
 
 def test_floor_snap_and_warning():

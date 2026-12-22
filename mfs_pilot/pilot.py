@@ -115,7 +115,9 @@ class RatePolicy:
             bank_lim, yaw_lim = (15.0, 3.0) if ap_engaged else (5.0, self.max_turn_rate_dps)
             if abs(st.bank_deg) >= bank_lim or abs(st.r_rate) >= yaw_lim or turn_pending:
                 lim(1.0, "turning")
-            if abs(st.p_rate) > 12.0 or abs(st.q_rate) > 8.0:
+            # wind makes the plane wobble; the autopilot copes, so only rough air slows the sim down
+            p_lim, q_lim = (30.0, 20.0) if ap_engaged else (12.0, 8.0)
+            if abs(st.p_rate) > p_lim or abs(st.q_rate) > q_lim:
                 lim(1.0, "turbulence")
             if abs(st.vs_fpm) >= 1000.0 and phase == Phase.CRUISE:
                 lim(1.0, "large vertical speed")
@@ -143,10 +145,11 @@ class RatePolicy:
                turn_pending: bool = False, time_to_tod_s: Optional[float] = None,
                urgent: bool = False) -> float:
         want = 1.0
+        bank_lim, yaw_lim = (15.0, 3.0) if ap_engaged else (5.0, self.max_turn_rate_dps)
         ok = (phase == Phase.CRUISE and not urgent and not st.on_ground
-              and st.alt_agl_ft >= self.low_agl_ft and abs(st.bank_deg) < 5.0
+              and st.alt_agl_ft >= self.low_agl_ft and abs(st.bank_deg) < bank_lim
               and abs(st.vs_fpm) < 1000.0 and not turn_pending
-              and abs(st.r_rate) < self.max_turn_rate_dps)
+              and abs(st.r_rate) < yaw_lim)
         if ok and hand_fly and not ap_engaged:
             cap = min(self.max_rate, self.hand_fly_max)
         elif ok and ap_engaged:
