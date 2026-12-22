@@ -56,8 +56,9 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 #ovb{grid-column:1/-1;height:3px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden}
 #ovb i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2f8fa0,var(--ac));border-radius:2px;box-shadow:0 0 10px rgba(var(--acrgb),.7);transition:width .6s var(--ease)}
 /* alarms */
-#alarm{display:grid;gap:6px}
-#alarm:empty{display:block;height:0;margin-top:-10px}
+#alarm{position:fixed;right:16px;bottom:88px;z-index:70;display:flex;flex-direction:column;gap:8px;width:min(440px,calc(100vw - 32px));max-height:calc(100vh - 104px);overflow-y:auto;pointer-events:none}
+#alarm .al{pointer-events:auto;flex:none;background:linear-gradient(rgba(232,185,79,.1),rgba(232,185,79,.1)),var(--g-tint2)}
+#alarm .al.critical{background:linear-gradient(rgba(229,103,95,.14),rgba(229,103,95,.14)),var(--g-tint2)}
 .al{display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:12px;border:1px solid rgba(232,185,79,.45);background:rgba(232,185,79,.09);color:var(--wn);backdrop-filter:blur(10px);animation:slideIn .3s var(--ease)}
 .al.critical{border-color:rgba(229,103,95,.6);background:rgba(229,103,95,.12);color:var(--bd);animation:pulse 1.6s ease-in-out infinite}
 .al span{flex:1;color:var(--tx)}
@@ -571,9 +572,41 @@ function renderTop(){
   if(eta!=null&&run){const at=new Date(Date.now()+eta*1000);setText($("etaB"),T("left")+" "+dur(eta));setText($("etaS"),T("eta")+" "+at.toTimeString().slice(0,5)+(pg.dist_to_go_nm!=null?"  |  "+fmt(pg.dist_to_go_nm,0)+" "+T("nm"):""));}
   else{setText($("etaB"),V.phase?phName(V.phase):"-");setText($("etaS"),"");}
 }
+/* Alarms float as toasts and never move the layout. Rate notices and info leave after 6 s; the rest stay until acknowledged. */
+const NOTICE_MS=6000,QUIET_MS=30000,toasts=new Map(),noticeSeen=new Map();
+const DE_WHY={"engine failure":"Triebwerksausfall","go-around":"Durchstarten","waiting for ATC":"Warten auf ATC","ground operations":"Bodenbetrieb","approach and landing":"Anflug und Landung","low altitude":"geringe Höhe","climb":"Steigflug","descent":"Sinkflug","hand-flown":"Handsteuerung","turning":"Kurvenflug","turbulence":"Turbulenzen","large vertical speed":"hohe Vertikalgeschwindigkeit","top of descent":"Beginn des Sinkflugs","the final approach":"Endanflug"};
+const DE_MSG={"Safety override at a high sim rate, lowered to 1x":"Sicherheitseingriff bei hoher Simrate, auf 1x gesenkt","Engine failure, gliding to the nearest runway":"Triebwerksausfall, Gleitflug zur nächsten Piste","Go-around, sim rate lowered to 1x":"Durchstarten, Simrate auf 1x gesenkt"};
+function alarmText(text){
+  if(LANG!=="de")return text;
+  const why=w=>DE_WHY[w]||DE_WHY[w.split(" in ")[0]]||w;
+  let m=/^Sim rate lowered from (\S+) to (\S+): (.*)$/.exec(text);
+  if(m)return"Simrate von "+m[1]+" auf "+m[2]+" gesenkt"+(m[3]?": "+why(m[3]):"");
+  m=/^Sim rate (\S+): (.+) in about (\S+) min of flight, the rate will be lowered to 1x$/.exec(text);
+  if(m)return"Simrate "+m[1]+": "+why(m[2])+" in etwa "+m[3].replace(".",",")+" Flugminuten, dann wird auf 1x gesenkt";
+  const paused=" (simulator paused, press Resume)",base=text.replace(paused,"");
+  return(DE_MSG[base]||base)+(base===text?"":" (Simulator pausiert, Fortsetzen drücken)");
+}
+function isNotice(a){return a.level!=="critical"&&(a.level==="info"||/^rate(_forced|_warning)?$/.test(a.key));}
+function dropToast(id){const o=toasts.get(id);if(o){clearTimeout(o.timer);o.el.remove();toasts.delete(id);}}
+function addToast(id,a,notice){
+  const el=document.createElement("div");el.className="al "+a.level;el.innerHTML=svg("alert")+"<span></span><button class='btn sm'></button>";
+  const o={el,key:a.key,text:a.text,notice,timer:0};toasts.set(id,o);
+  el.lastChild.onclick=()=>{send("ack_alarm",o.key);dropToast(id);};
+  if(notice)o.timer=setTimeout(()=>dropToast(id),NOTICE_MS);
+  $("alarm").appendChild(el);
+}
 function renderAlarms(){
-  const list=(V.sn.alarms||[]).filter(a=>!a.acked),box=$("alarm");
-  sigSet(box,list.map(a=>a.key+a.seq).join("|"),()=>{box.innerHTML="";list.forEach(a=>{const d=document.createElement("div");d.className="al "+a.level;d.innerHTML=svg("alert")+"<span></span><button class='btn sm'></button>";d.children[1].textContent=a.text;d.lastChild.textContent=T("dismiss");d.lastChild.onclick=()=>send("ack_alarm",a.key);box.appendChild(d);});});
+  const now=Date.now(),sticky=new Set();
+  (V.sn.alarms||[]).filter(a=>!a.acked).forEach(a=>{
+    const notice=isNotice(a),id=(notice?"n|":"s|")+a.level+"|"+a.text;
+    if(notice){
+      const last=noticeSeen.get(id);noticeSeen.set(id,now);
+      if(toasts.has(id)||(last&&now-last<QUIET_MS))return;
+      toasts.forEach((o,k)=>{if(o.notice&&o.key===a.key)dropToast(k);});
+    }else sticky.add(id);
+    if(!toasts.has(id))addToast(id,a,notice);
+  });
+  toasts.forEach((o,id)=>{if(!o.notice&&!sticky.has(id)){dropToast(id);return;}setText(o.el.children[1],alarmText(o.text));setText(o.el.lastChild,T("dismiss"));});
 }
 const chipsEl=$("apChips");["AP","HDG","ALT","VS","NAV","APR"].forEach(n=>{const c=document.createElement("span");c.className="chip";c.textContent=n;chipsEl.appendChild(c);});
 const engEl=$("eng");const ENGK=["rpm","thr","fuel","flow","gear","flaps","brk","park"];

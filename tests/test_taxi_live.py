@@ -241,3 +241,17 @@ def test_autopilot_dropped_when_it_flies_away_or_gets_slow():
 def test_expedite_climb_call_is_understood():
     from mfs_pilot.ui.mission import assigned_altitude
     assert assigned_altitude("Cessna GDS, please expedite your climb 8,000 ft.") == 8000.0
+
+
+def test_climb_with_autopilot_keeps_time_compression_in_small_turns():
+    from mfs_pilot.cli import build_demo
+    from mfs_pilot.pilot import RatePolicy
+    from mfs_pilot.types import Phase
+    st = build_demo("c172", seed=1)[0].read()
+    st.on_ground, st.alt_agl_ft, st.p_rate, st.q_rate = False, 5000.0, 0.0, 0.0
+    p = RatePolicy(cruise_min_rate=2.0)
+    st.bank_deg, st.r_rate = 8.0, 1.8
+    assert p.safety_cap(st, Phase.CLIMB, ap_engaged=True, hand_fly=False)[0] == 4.0
+    st.bank_deg = 22.0
+    assert p.safety_cap(st, Phase.CLIMB, ap_engaged=True, hand_fly=False)[0] == 2.0
+    assert p.safety_cap(st, Phase.CLIMB, ap_engaged=False, hand_fly=True)[0] == 1.0

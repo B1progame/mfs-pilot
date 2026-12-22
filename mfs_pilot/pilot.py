@@ -111,13 +111,15 @@ class RatePolicy:
                 lim(2.0 if ap_engaged else 1.0, "descent" if ap_engaged else "hand-flown")
             elif phase == Phase.CRUISE and not ap_engaged:
                 lim(min(self.hand_fly_max, 2.0) if hand_fly else 1.0, "hand-flown")
-            if abs(st.bank_deg) >= 5.0 or abs(st.r_rate) >= self.max_turn_rate_dps or turn_pending:
+            # the autopilot's small course corrections (bank up to 15 deg) are not a reason to slow down
+            bank_lim, yaw_lim = (15.0, 3.0) if ap_engaged else (5.0, self.max_turn_rate_dps)
+            if abs(st.bank_deg) >= bank_lim or abs(st.r_rate) >= yaw_lim or turn_pending:
                 lim(1.0, "turning")
             if abs(st.p_rate) > 12.0 or abs(st.q_rate) > 8.0:
                 lim(1.0, "turbulence")
             if abs(st.vs_fpm) >= 1000.0 and phase == Phase.CRUISE:
                 lim(1.0, "large vertical speed")
-            if (phase == Phase.CRUISE and ap_engaged and cap < self.cruise_min_rate and st.alt_agl_ft >= 1500.0
+            if (phase in (Phase.CLIMB, Phase.CRUISE) and ap_engaged and cap < self.cruise_min_rate and st.alt_agl_ft >= 1500.0
                     and why in ("turning", "turbulence", "large vertical speed", "low altitude")):
                 cap, why = self.cruise_min_rate, why
             for t, label in ((time_to_tod_s, "top of descent"), (time_to_final_s, "the final approach")):
@@ -1570,8 +1572,9 @@ class Pilot:
 
     def _ph_enroute_common(self, st: State, dt: float) -> Controls:
         self._follow_assigned_altitude()
-        if self.phase == Phase.CRUISE and abs(getattr(self.ctl, "status", {}).get("alt_err_ft", 0.0)) > 300.0:
-            self._rate_urgent_until = max(self._rate_urgent_until, st.t + 15.0)     # 1x while off altitude
+        err = getattr(self.ctl, "status", {}).get("alt_err_ft", 0.0)      # target minus altitude
+        if self.phase == Phase.CRUISE and abs(err) > 300.0 and st.vs_fpm * (1 if err > 0 else -1) < -300.0:
+            self._rate_urgent_until = max(self._rate_urgent_until, st.t + 15.0)     # 1x while flying away from it
         c = self.ctl.step(st, dt)
         ph = {"climb": Phase.CLIMB, "cruise": Phase.CRUISE, "descent": Phase.DESCENT}.get(
             self.ctl.phase, self.phase)
