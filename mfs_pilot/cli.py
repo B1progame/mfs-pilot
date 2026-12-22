@@ -353,7 +353,8 @@ def cmd_auto(a) -> int:
         return Pilot(sim, ac, plan, taxi_graph=builder.graph(plan.origin) if plan.origin else None,
                      intercom=press_enter, prompts=prompts, weather_rules={"warn_only": True},   # warn, never cancel
                      arr_graph=builder.graph(plan.destination) if plan.destination else None,
-                     atc=_atc_agent(a), rate_policy=RatePolicy(max_rate=a.max_rate, cruise_min_rate=2.0, min_dwell_s=30.0),
+                     atc=_atc_agent(a), rate_policy=RatePolicy(max_rate=a.max_rate, cruise_min_rate=2.0, min_dwell_s=30.0,
+                                             hand_fly_max=1.0),   # live: hand flying swings above 1x
                      logger=Logbook(ROOT / "runs", name="auto"), takeover="off", bus=bus,
                      caps=sim.capabilities())
 

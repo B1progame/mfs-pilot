@@ -14,6 +14,16 @@ log = logging.getLogger(__name__)
 _WANTS = re.compile(r"welcome|announce|announcement|intercom|via\s*radio", re.I)
 
 
+_ALT = re.compile(r"\b(?:climb|descend|maintain|reach)(?:\s+and\s+maintain)?(?:\s+to)?\s+"
+                  r"(\d{1,2}[,.]?\d{3})\s*f(?:t|eet)", re.I)
+
+
+def assigned_altitude(text: str):
+    """'Climb and maintain 8,000 ft' / 'Reach 8000ft' -> 8000.0, else None."""
+    found = _ALT.findall(text)
+    return float(found[-1].replace(",", "").replace(".", "")) if found else None
+
+
 def wants_enter(text: str) -> bool:
     """'Press [Enter] to announce takeoff via radio' and friends. 'Hold ALT+N to skip' is not one."""
     return bool(re.search(r"\bpress\b", text, re.I)) and bool(_WANTS.search(text))
@@ -24,6 +34,7 @@ class MissionWatcher:
         self.read = read or _read_panel
         self.enter, self.period, self.repeat = enter, period, repeat
         self.pending = False              # True while the panel still asks for Enter
+        self.altitude_ft = None           # last altitude the game or ATC asked for
         self._last = 0.0
         self._stop = threading.Event()
 
@@ -32,6 +43,7 @@ class MissionWatcher:
         if text is None:                  # MSFS not visible: nothing known
             self.pending = False
             return
+        self.altitude_ft = assigned_altitude(text) or self.altitude_ft
         self.pending = wants_enter(text)
         if self.pending and now - self._last >= self.repeat:
             self._last = now
@@ -63,4 +75,8 @@ def _read_panel():
     if img is None:
         return None
     h, w = img.shape[:2]
-    return " ".join(i.text for i in default_engine().read(img[: h // 2, int(w * 0.68):]))
+    def words(part):
+        return " ".join(i.text for i in default_engine().read(part))
+    panel = words(img[: h // 2, int(w * 0.68):])                           # Mission Steps, top right
+    subtitle = words(img[int(h * 0.8): int(h * 0.93), int(w * 0.2): int(w * 0.8)])    # ATC subtitle
+    return panel + " | " + subtitle

@@ -110,7 +110,7 @@ class RatePolicy:
             elif phase == Phase.DESCENT:
                 lim(2.0 if ap_engaged else 1.0, "descent" if ap_engaged else "hand-flown")
             elif phase == Phase.CRUISE and not ap_engaged:
-                lim(1.0, "hand-flown")       # faster than 1x the hand-flying loops start to swing
+                lim(min(self.hand_fly_max, 2.0) if hand_fly else 1.0, "hand-flown")
             if abs(st.bank_deg) >= 5.0 or abs(st.r_rate) >= self.max_turn_rate_dps or turn_pending:
                 lim(1.0, "turning")
             if abs(st.p_rate) > 12.0 or abs(st.q_rate) > 8.0:
@@ -386,6 +386,7 @@ class Pilot:
         self._taxi_name, self._hold_t = "", 0.0
         self.prompts, self._takeoff_wait = prompts, 0.0
         self._axes: dict = {}
+        self._assigned_ft = None
         self.intercom = intercom        # callable: press Enter in the game (welcome / announce)
         self._said = 0
         self.graph = taxi_graph
@@ -1182,6 +1183,8 @@ class Pilot:
         elif not st.on_ground:
             self._preflight_weather(st, airborne=True)
         if not st.on_ground:            # airborne start (e.g. user is already flying): join the enroute
+            here = 100.0 * round(st.alt_msl_ft / 100.0)          # taking over: never start by descending
+            self.plan.cruise_alt_ft = max(100.0 * round((self.plan.cruise_alt_ft or 0.0) / 100.0), here)
             self._enter_enroute(st, from_here=True)     # take over: only the waypoints still ahead
             self.goto(Phase.CRUISE, "airborne start")
             return Controls()
@@ -1528,6 +1531,16 @@ class Pilot:
         return c
 
     # ---------------------------------------------------------------- ENROUTE
+    def _follow_assigned_altitude(self) -> None:
+        """ATC / Mission Steps name another altitude: fly that one (not while descending)."""
+        alt = getattr(self.prompts, "altitude_ft", None)
+        if (alt and alt != self._assigned_ft and 1500.0 <= alt <= 45000.0
+                and self.phase in (Phase.CLIMB, Phase.CRUISE) and hasattr(self.ctl, "cruise_alt")):
+            self._assigned_ft = alt
+            self.plan.cruise_alt_ft = self.ctl.cruise_alt = float(alt)
+            self.ctl._levelled = False
+            self._event("assigned_altitude", alt_ft=alt)
+
     def _waypoints_ahead(self, st: State) -> list:
         """Drop plan waypoints already behind us: keep those closer to the destination than we are."""
         dest = (self.arr_rw.threshold_lat, self.arr_rw.threshold_lon)
@@ -1556,6 +1569,9 @@ class Pilot:
         self._wp_i = 0
 
     def _ph_enroute_common(self, st: State, dt: float) -> Controls:
+        self._follow_assigned_altitude()
+        if self.phase == Phase.CRUISE and abs(getattr(self.ctl, "status", {}).get("alt_err_ft", 0.0)) > 300.0:
+            self._rate_urgent_until = max(self._rate_urgent_until, st.t + 15.0)     # 1x while off altitude
         c = self.ctl.step(st, dt)
         ph = {"climb": Phase.CLIMB, "cruise": Phase.CRUISE, "descent": Phase.DESCENT}.get(
             self.ctl.phase, self.phase)

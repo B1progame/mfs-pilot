@@ -209,3 +209,35 @@ def test_released_axis_is_centred_once():
     for c in seq:
         pilot._centre_released_axes(c)
     assert [c.aileron for c in seq] == [-0.8, 0.0, None]
+
+
+def test_assigned_altitude_from_atc_text():
+    from mfs_pilot.ui.mission import MissionWatcher, assigned_altitude
+    assert assigned_altitude("you are 500 ft below your assigned altitude. Climb and maintain 8,000 ft QNH 1012") == 8000.0
+    assert assigned_altitude("Climb Reach 8000ft Fly to GALDO") == 8000.0
+    assert assigned_altitude("Current temperature of 28 F, climbing 450 fpm") is None
+    w = MissionWatcher(read=lambda: "Climb to 8000ft", enter=lambda: None)
+    w.check(10.0)
+    assert w.altitude_ft == 8000.0 and not w.pending
+
+
+def test_autopilot_dropped_when_it_flies_away_or_gets_slow():
+    from mfs_pilot.cli import build_demo
+    from mfs_pilot.ctrl.enroute import Enroute
+    from mfs_pilot.types import Waypoint
+    for ias, vs in ((110.0, -850.0), (50.0, 0.0)):
+        sim, ac = build_demo("c172", seed=1)[:2]
+        st = sim.read()
+        st.alt_msl_ft, st.alt_agl_ft, st.ias_kt, st.vs_fpm, st.on_ground = 5700.0, 5000.0, ias, vs, False
+        st.ap_master = st.ap_hdg = st.ap_vs = True
+        st.ap_vs_target_fpm = 500.0
+        e = Enroute(ac, [Waypoint(st.lat + 2.0, st.lon, alt_ft=8000.0)], 8000.0, sim=sim, mode="ap")
+        for i in range(100):
+            st.t = i * 0.1
+            e.step(st, 0.1)
+        assert e.mode == "hand", (ias, vs)
+
+
+def test_expedite_climb_call_is_understood():
+    from mfs_pilot.ui.mission import assigned_altitude
+    assert assigned_altitude("Cessna GDS, please expedite your climb 8,000 ft.") == 8000.0

@@ -274,6 +274,8 @@ body:not([data-page=cockpit]) main{display:none}
 .body .eng b{display:block;overflow:hidden;text-overflow:ellipsis}
 .body .chips{padding:0}
 .note{color:var(--mut);font-size:12px;margin:10px 0 0;overflow-wrap:anywhere}
+.guide{margin:0;padding-left:18px;columns:2 320px;column-gap:40px;font-size:13px;line-height:1.5}.guide li{break-inside:avoid;margin-bottom:4px}
+@media(min-width:1101px){#pPlane{grid-template-rows:minmax(0,1fr) auto}#prGuide{grid-column:1/-1}}
 #nav button{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;font-size:12.5px}
 #nav button span{white-space:nowrap}
 @media(max-width:1750px){#nav button:not(.on) span{display:none}}
@@ -391,6 +393,7 @@ body:not([data-page=cockpit]) main{display:none}
   <div class="card"><h2><span data-t="profile"></span><span class="ac" id="prName"></span></h2><div class="body"><div class="lab" data-t="speeds"></div><div class="eng three" id="prSpeeds"></div><div class="lab" data-t="flapsGear"></div><div class="eng" id="prConf"></div><p class="note" id="prNote"></p></div></div>
   <div class="card"><h2><span data-t="canDo"></span></h2><div class="body"><div class="lab" data-t="caps"></div><div class="eng" id="prCaps"></div><div class="lab" data-t="apModes"></div><div class="chips" id="prAp"></div><div class="eng" id="prApT" style="margin-top:10px"></div></div></div>
   <div class="card"><h2><span data-t="liveValues"></span></h2><div class="body"><div class="eng" id="prLive"></div></div></div>
+  <div class="card" id="prGuide"><h2><span id="prGuideT"></span><span class="ac" id="prGuideC"></span></h2><div class="body"><ol class="guide" id="prSteps"></ol><p class="note" id="prGuideN"></p></div></div>
  </div>
  <div class="page" id="pData">
   <div class="card"><h2><span data-t="flightData"></span></h2><div class="body"><div class="eng" id="dtGrid"></div></div></div>
@@ -1083,8 +1086,33 @@ function renderHome(){
       else if(f.result==="ok"){c.textContent=T("landed");c.className="chip good";}else c.textContent=T("incomplete");
       ul.appendChild(li);});});
 }
+const GUIDE={
+ de:{t:"Anleitung",live:"Live ausprobiert wurde nur die Cessna 172 G1000. Ganze Anleitung: docs/FLUGZEUGE.md",untested:"Für dieses Flugzeug noch nicht live ausprobiert. Ganze Anleitung: docs/FLUGZEUGE.md",
+  cls:{piston:"Kolbenmotor",noap:"Ohne Autopilot",turbo:"Turboprop",jet:"Jet",unknown:"Unbekanntes Flugzeug"},
+  start:"Flug mit Flugplan laden, dann START drücken. In der Luft: KI übernehmen.",stop:"F12 oder Strg+Alt+K stoppt sofort.",
+  piston:["Motor, Tankwahl und Gemisch prüfen.","Im Reiseflug prüfen, ob der Autopilot HDG, ALT und VS annimmt.","Im Anflug fliegt der Pilot von Hand: Klappen prüfen."],
+  noap:["Der Pilot fliegt alles von Hand: nicht selbst steuern.","Gutes Wetter wählen.","Spornradflugzeuge und Hubschrauber nicht verwenden."],
+  turbo:["Triebwerk bei Bedarf selbst starten.","Propeller-, Zustandshebel und Druckkabine selbst einstellen.","Prüfen, ob der Autopilot HDG, ALT und VS annimmt. Klappen und Fahrwerk im Anflug prüfen."],
+  jet:["Triebwerke bei Bedarf selbst starten, Trimmung prüfen.","Nur HDG, VS und ALT: kein FMS, VNAV oder Autoland.","Klappen und Fahrwerk im Anflug, Störklappen und Bremsen nach der Landung prüfen."],
+  unknown:["Werte oben können Standardwerte sein.","Hubschrauber und Segelflugzeuge werden nicht unterstützt.","Kurzen Testflug bei gutem Wetter machen und jede Phase beobachten."]},
+ en:{t:"How to",live:"Only the Cessna 172 G1000 has been tried live. Full guide (German): docs/FLUGZEUGE.md",untested:"Not yet tried live with this aircraft. Full guide (German): docs/FLUGZEUGE.md",
+  cls:{piston:"Piston",noap:"No autopilot",turbo:"Turboprop",jet:"Jet",unknown:"Unknown aircraft"},
+  start:"Load a flight with a flight plan, then press START. In the air: AI take over.",stop:"F12 or Ctrl+Alt+K stops at once.",
+  piston:["Check engine, fuel selector and mixture.","In cruise, check that the autopilot accepts HDG, ALT and VS.","The pilot hand-flies the approach: check the flaps."],
+  noap:["The pilot hand-flies everything: keep off the controls.","Pick good weather.","Do not use tailwheel aircraft or helicopters."],
+  turbo:["Start the engine yourself if needed.","Set propeller, condition lever and pressurisation yourself.","Check that the autopilot accepts HDG, ALT and VS. Check flaps and gear on approach."],
+  jet:["Start the engines yourself if needed, check the trim.","Only HDG, VS and ALT: no FMS, VNAV or autoland.","Check flaps and gear on approach, spoilers and brakes after landing."],
+  unknown:["The values above may be defaults.","Helicopters and gliders are not supported.","Make a short test flight in good weather and watch every phase."]}};
+function renderGuide(a,p){
+  const G=GUIDE[LANG]||GUIDE.de,caps=(V.su&&V.su.capabilities)||{};
+  const k=!p?"unknown":(caps.ap_available===false||p.has_gps_ap===false)?"noap":a.generic?"unknown":p.has_autothrottle?"jet":p.v_cruise>=170?"turbo":"piston";
+  const c172=/cessna 172|c172|skyhawk/i.test((a&&a.title)||"");
+  setText($("prGuideT"),G.t);setText($("prGuideC"),p?G.cls[k]:"");setText($("prGuideN"),c172?G.live:G.untested);
+  const ol=$("prSteps");sigSet(ol,LANG+k,()=>{ol.textContent="";[G.start,...G[k],G.stop].forEach(t=>{const li=document.createElement("li");li.textContent=t;ol.appendChild(li);});});
+}
 function renderPlane(){
   const a=PG.ac,p=a&&a.profile,s=V.s||{},e=V.eng||{};
+  renderGuide(a,p);
   setText($("prName"),p?p.name:"");
   setText($("prNote"),!p?T("noAc"):[a.generic?T("generic"):"",p.verified===false?T("unverified"):""].filter(Boolean).join(" "));
   const q=p||{};

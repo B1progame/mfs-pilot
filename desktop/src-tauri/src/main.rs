@@ -78,6 +78,7 @@ fn find_root() -> Option<PathBuf> {
     if let Ok(c) = std::env::current_dir() {
         starts.push(c);
     }
+    #[cfg(debug_assertions)] // keep build-machine paths out of the shipped exe
     starts.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")));
     for s in starts {
         let mut p = Some(s.as_path());

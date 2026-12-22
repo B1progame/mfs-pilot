@@ -94,6 +94,8 @@ class Enroute:
         self._ap_alt_sent: Optional[float] = None
         self._ap_vmode: Optional[str] = None
         self._ap_vs_t, self._ap_fails, self._ap_retry_at = -99.0, 0, None
+        self._away_t = 0.0
+        self._retrim = False
         self._levelled = False
         self._bad = {"xtk": 0.0, "alt": 0.0, "vs": 0.0}
         self._vs_cmd_smooth: Optional[float] = None
@@ -247,6 +249,8 @@ class Enroute:
         else:
             c = self._step_hand(st, dt, tcmd, togo, spd, Controls())
         self._config(st, c, dt)
+        if self._retrim and self.mode == "hand":
+            c.trim, self._retrim = 0.0, False
         return c
 
     # ------------------------------------------------------------------ hand flying
@@ -311,6 +315,7 @@ class Enroute:
         self.status.update(mode="hand", ap_fail=reason)
         ap_off(self.sim, st)
         self._hand_sub = None
+        self._retrim = True              # the autopilot may leave the trim fully deflected
         self._ap_fails += 1
         self._ap_retry_at = st.t + 45.0 if self._ap_fails <= 3 else None
         self._vs_cmd_smooth = st.vs_fpm
@@ -356,7 +361,7 @@ class Enroute:
                 # hold a climb speed: faster than that means the aircraft can climb steeper
                 base = self._climb_vs if self._climb_vs is not None else climb_vs_for(ac)
                 base = clamp(base + clamp(st.ias_kt - (ac.v_climb + 4.0), -10.0, 30.0) * 3.0 * dt,
-                             300.0, max(1.8 * climb_vs_for(ac), 900.0))
+                             climb_vs_for(ac), max(1.8 * climb_vs_for(ac), 900.0))     # only ever steeper than usual
                 self._climb_vs = base
                 deficit = max(0.0, ac.v_climb - 3.0 - st.ias_kt)
                 vs_cmd = max(200.0, base - 80.0 * deficit)
@@ -444,6 +449,18 @@ class Enroute:
                 self._ap_settled_at = st.t
         if want == "alt" and self._ap_vs_sent is not None:
             self._ap_vs_sent = None
+        # ---- hard limits, independent of what the autopilot claims to be doing
+        err = alt_set - alt
+        away = abs(err) > 300.0 and st.vs_fpm * math.copysign(1.0, err) < -250.0
+        self._away_t = self._away_t + dt / max(st.sim_rate, 1.0) if away else 0.0
+        if self._away_t > 6.0:
+            self._away_t = 0.0
+            self._ap_fail(st, "autopilot flies away from the altitude")
+            return c
+        if st.ias_kt < ias_floor(ac, st.flaps) + 4.0:
+            self._ap_fail(st, "airspeed too low with the autopilot")
+            c.throttle = 1.0
+            return c
         # ---- monitor performance once settled (in wall seconds: at 16x, 30 sim seconds are 2 real ones)
         speed = max(st.sim_rate, 1.0)
         if self._ap_settled_at is not None and st.t - self._ap_settled_at > 8.0 * speed:
