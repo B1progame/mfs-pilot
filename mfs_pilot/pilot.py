@@ -1695,8 +1695,12 @@ class Pilot:
             self._taxi_watch(st, dt)
             if st.gs_kt < 0.5 and (c.throttle or 0.0) > 0.3 and not (c.brake_left or 0.0) > 0.05:
                 self._breakaway_t += dt
-                if self._breakaway_t > 6.0:        # not moving: a little more power (thin air, friction)
-                    c.throttle = min(0.75, c.throttle + 0.04 * (self._breakaway_t - 6.0))
+                if self._breakaway_t > 16.0:       # still stuck: something is in the way, stop pushing
+                    c.throttle, c.brake_left, c.brake_right = 0.0, 1.0, 1.0
+                    if self._breakaway_t > 45.0:
+                        self._breakaway_t = 0.0
+                elif self._breakaway_t > 6.0:      # not moving: a little more power (thin air, friction)
+                    c.throttle = min(0.6, c.throttle + 0.03 * (self._breakaway_t - 6.0))
                     c.parking_brake = False
             else:
                 self._breakaway_t = 0.0

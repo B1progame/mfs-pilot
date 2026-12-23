@@ -39,6 +39,10 @@ pub struct TaxiController {
     thr_max: f64,
     corner_lag: f64,
     steer_rate: f64,
+    yaw_damp: f64,
+    steer_gain: f64,
+    hdg_prev: Option<f64>,
+    yaw: f64,
     k_xtk: f64,
     speed_pid: Pid,
 
@@ -81,6 +85,10 @@ impl TaxiController {
             thr_max: x("taxi_throttle_max", 0.45),
             corner_lag: x("corner_lag_m", 0.6 * wheelbase),
             steer_rate: x("steer_rate", 2.5),
+            yaw_damp: x("taxi_yaw_damp", 1.2),
+            steer_gain: x("taxi_steer_gain", 1.0),
+            hdg_prev: None,
+            yaw: 0.0,
             k_xtk: x("stanley_k", 1.0),
             speed_pid: Pid::new(0.10, 0.04, 0.0, -1.0, 1.0).with_i_limit(0.4),
             xy: Vec::new(),
@@ -121,6 +129,8 @@ impl TaxiController {
         self.steer = 0.0;
         self.held = false;
         self.drift = 0.0;
+        self.hdg_prev = None;
+        self.yaw = 0.0;
         self.turn = 0;
         self.status = TaxiStatus::default();
         self.speed_pid.reset(0.0);
@@ -347,8 +357,13 @@ impl TaxiController {
         } else {
             self.drift *= (1.0 - dt).max(0.0);
         }
-        let delta = herr - cte + ff - 0.8 * self.drift;
-        let mut steer_cmd = clamp(delta / self.nw_max, -1.0, 1.0);
+        let mut delta = herr - cte + ff - 0.8 * self.drift;
+        if let (Some(prev), true) = (self.hdg_prev, dt > 0.0) {
+            self.yaw += (wrap180(hdg - prev) / dt - self.yaw) * (dt / 0.3).min(1.0);
+        }
+        self.hdg_prev = Some(hdg);
+        delta -= self.yaw_damp * (self.yaw - (self.kappa[i] * gs).to_degrees());
+        let mut steer_cmd = clamp(self.steer_gain * delta / self.nw_max, -1.0, 1.0);
         if gs < 0.1 && target <= 0.0 {
             steer_cmd = self.steer; // do not wiggle the nose wheel while stopped
         }

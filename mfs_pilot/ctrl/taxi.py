@@ -56,6 +56,8 @@ class TaxiController:
         self.thr_max = float(x.get("taxi_throttle_max", 0.45))
         self.corner_lag = float(x.get("corner_lag_m", 0.6 * self.wheelbase))
         self.steer_rate = float(x.get("steer_rate", 2.5))
+        self.yaw_damp = float(x.get("taxi_yaw_damp", 1.2))     # s: counter a turn that is already under way
+        self.steer_gain = float(x.get("taxi_steer_gain", 1.0))
         self.k_xtk = float(x.get("stanley_k", 1.0))
         self.speed_pid = PID(0.10, 0.04, 0.0, -1.0, 1.0, i_limit=0.4)
         self._clear()
@@ -73,6 +75,8 @@ class TaxiController:
         self._first = True
         self._hold_now = False
         self._done = False
+        self._hdg_prev: Optional[float] = None
+        self._yaw = 0.0
         self._thr = self._brk = self._steer = 0.0
         self._held = False
         self._drift = 0.0                  # integrated cross-track (removes a steady drift)
@@ -247,7 +251,12 @@ class TaxiController:
         else:
             self._drift *= max(0.0, 1.0 - dt)
         delta = herr - cte + ff - 0.8 * self._drift
-        steer_cmd = clamp(delta / self.nw_max, -1.0, 1.0)
+        # the game answers late: without damping the full deflection swings the nose further each time
+        if self._hdg_prev is not None and dt > 0.0:
+            self._yaw += (wrap180(hdg - self._hdg_prev) / dt - self._yaw) * min(1.0, dt / 0.3)
+        self._hdg_prev = hdg
+        delta -= self.yaw_damp * (self._yaw - math.degrees(self._kappa[i] * gs))
+        steer_cmd = clamp(self.steer_gain * delta / self.nw_max, -1.0, 1.0)
         if gs < 0.1 and target <= 0.0:
             steer_cmd = self._steer                # do not wiggle the nose wheel while stopped
         self._steer = slew(self._steer, steer_cmd, self.steer_rate, dt)
