@@ -88,7 +88,7 @@ try {
     $depsCode = "import hashlib,json,tomllib; p=tomllib.load(open('pyproject.toml','rb'))['project']; print(hashlib.sha256(json.dumps([p.get('dependencies'),p.get('optional-dependencies',{}).get('ocr')]).encode()).hexdigest())"
     $deps = (& $venvPy -c $depsCode)
     $stamp = Join-Path $venv '.mfs-deps.sha256'
-    $core = 'import numpy, SimConnect, mss, win32api, paho.mqtt.client, cryptography, mfs_pilot'
+    $core = 'import numpy, SimConnect, mss, win32api, paho.mqtt.client, cryptography, segno, mfs_pilot'
     $current = (Test-Path $stamp) -and ((Get-Content $stamp -TotalCount 1) -eq $deps)
     if ($current) { & $venvPy -c $core 2>$null; $current = ($LASTEXITCODE -eq 0) }
     if ($current) {

@@ -107,13 +107,23 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(404, {"ok": False, "error": "unavailable"})
         try:
             n = int(self.headers.get("Content-Length") or 0)
-            action = json.loads(self.rfile.read(max(0, min(n, 1024))) or b"{}").get("action")
-            if action in ("on", "off", "new_key"):
+            data = json.loads(self.rfile.read(max(0, min(n, 1024))) or b"{}")
+            action = data.get("action")
+            if action in ("on", "off"):
                 if action == "on" and not self.remote.available():
                     return self._json(409, {"ok": False, "error": "missing"})
-                was_on = self.remote.info()["enabled"]
-                self.remote.set_enabled(action == "on" or (action == "new_key" and was_on),
-                                        new_key=action == "new_key")
+                self.remote.set_enabled(action == "on")
+            elif action == "add":
+                err = self.remote.add_device()
+                if err:
+                    return self._json(409, {"ok": False, "error": err})
+            elif action == "remove":
+                ident = data.get("id")
+                if not isinstance(ident, str) or not ident:
+                    return self._json(400, {"ok": False, "error": "bad request"})
+                self.remote.remove(ident)
+            elif action == "remove_all":
+                self.remote.remove()
             elif action != "status":
                 return self._json(400, {"ok": False, "error": "unknown action"})
             self._json(200, dict(self.remote.info(), ok=True))

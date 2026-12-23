@@ -1240,10 +1240,25 @@ rebuild();setPage(Q.get("page")||"home");update();window.READY=1;kick();livePoll
 #phDlg a{color:var(--accent)}
 #phKey{display:block;margin:10px 0;padding:12px;border-radius:12px;border:1px solid var(--ln2);font:14px/1.7 var(--mono);word-spacing:4px;overflow-wrap:anywhere;user-select:all}
 #phDlg .phRow{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#phDlg [hidden]{display:none!important}
+#phQrBox{text-align:center;margin-top:12px;padding:14px;border:1px solid var(--ln2);border-radius:16px}
+#phQr{width:min(240px,100%);height:auto;border-radius:12px;background:#fff;image-rendering:pixelated}
+#phQrBox .phRow{justify-content:center}
+#phList{list-style:none;margin:12px 0 0;padding:0}
+#phList li{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--ln)}
+#phList li>div{flex:1;min-width:0}
+#phList b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#phList span{display:block;font-size:11.5px;color:var(--mut)}
 </style>
 <dialog id="phDlg" aria-labelledby="phTitle">
  <h2 id="phTitle"></h2><p id="phIntro"></p><p id="phState" role="status"></p>
- <div id="phKeyBox" hidden><code id="phKey"></code><div class="phRow"><button class="btn sm" id="phShow"></button><button class="btn sm" id="phCopy"></button><button class="btn sm" id="phNew"></button></div></div>
+ <div id="phQrBox" hidden>
+  <img id="phQr" alt=""><p id="phScan"></p>
+  <code id="phKey" hidden></code>
+  <div class="phRow"><button class="btn sm" id="phCopyLink"></button><button class="btn sm" id="phCopy"></button><button class="btn sm" id="phShow"></button><button class="btn sm" id="phCancel"></button></div>
+ </div>
+ <ul id="phList"></ul>
+ <div class="phRow" id="phDevRow" hidden><button class="btn sm" id="phAdd"></button><button class="btn sm danger" id="phAll"></button></div>
  <p><a href="https://b1progame.github.io/mfs-pilot/remote/" target="_blank" rel="noopener noreferrer">b1progame.github.io/mfs-pilot/remote</a></p>
  <p id="phWarn"></p>
  <div class="phRow"><button class="btn pri" id="phToggle"></button><button class="btn" id="phClose"></button></div>
@@ -1251,29 +1266,66 @@ rebuild();setPage(Q.get("page")||"home");update();window.READY=1;kick();livePoll
 <script>
 "use strict";
 (()=>{
-const S={de:{title:"Handy-Steuerung",intro:"Sieh deinen Flug auf dem Handy und steuere ihn. Öffne die Seite unten auf dem Handy und gib den Schlüssel ein.",warn:"Wer diesen Schlüssel hat, kann deinen Flug steuern. Zeig ihn niemandem. Mit Neuer Schlüssel sperrst du alte Handys aus.",on:"Einschalten",off:"Ausschalten",show:"Anzeigen",hide:"Verbergen",copy:"Kopieren",copied:"Kopiert",nk:"Neuer Schlüssel",sure:"Wirklich?",close:"Schließen",sOff:"Aus.",sWait:"An. Verbindet ...",sOn:"An. Warte auf das Handy.",sPhone:"An. Handy ist verbunden.",sMissing:"Es fehlen Python-Pakete. App neu starten, dann werden sie installiert.",sErr:"Nicht verfügbar."},
- en:{title:"Phone control",intro:"See and steer your flight on your phone. Open the page below on the phone and enter the key.",warn:"Anyone with this key can steer your flight. Show it to nobody. New key locks out old phones.",on:"Switch on",off:"Switch off",show:"Show",hide:"Hide",copy:"Copy",copied:"Copied",nk:"New key",sure:"Sure?",close:"Close",sOff:"Off.",sWait:"On. Connecting ...",sOn:"On. Waiting for the phone.",sPhone:"On. Phone connected.",sMissing:"Python packages are missing. Restart the app to install them.",sErr:"Not available."}};
+const S={de:{title:"Handy-Steuerung",intro:"Sieh deinen Flug auf dem Handy oder Tablet und steuere ihn. Jedes Gerät bekommt seine eigene Verbindung.",warn:"Wer den QR-Code oder Schlüssel hat, kann deinen Flug steuern. Zeig ihn niemandem.",on:"Einschalten",off:"Ausschalten",show:"Schlüssel zeigen",hide:"Schlüssel verbergen",copy:"Schlüssel kopieren",link:"Link kopieren",copied:"Kopiert",add:"Gerät hinzufügen",cancel:"Abbrechen",scan:"Mit der Handy-Kamera scannen. Noch {t} gültig. Ohne Kamera: Link oder Schlüssel auf dem Gerät einfügen.",noqr:"QR-Code nicht möglich (Paket segno fehlt). Link oder Schlüssel benutzen. Noch {t} gültig.",remove:"Entfernen",all:"Alle entfernen",sure:"Wirklich?",close:"Schließen",sOff:"Aus.",sWait:"An. Verbindet ...",sOn:"An.",sPhone:"An. Verbunden: {n}",sMissing:"Es fehlen Python-Pakete. App neu starten, dann werden sie installiert.",sErr:"Nicht verfügbar.",none:"Noch kein Gerät verbunden.",added:"Hinzugefügt {d}",online:"online",seen:"zuletzt {d}",never:"noch nie verbunden",full:"Höchstens {n} Geräte. Entferne zuerst eines."},
+ en:{title:"Phone control",intro:"See and steer your flight on a phone or tablet. Every device gets its own connection.",warn:"Anyone with the QR code or key can steer your flight. Show it to nobody.",on:"Switch on",off:"Switch off",show:"Show key",hide:"Hide key",copy:"Copy key",link:"Copy link",copied:"Copied",add:"Add device",cancel:"Cancel",scan:"Scan with the phone camera. Valid for {t}. No camera: paste the link or key on the device.",noqr:"No QR code (package segno is missing). Use the link or key. Valid for {t}.",remove:"Remove",all:"Remove all",sure:"Sure?",close:"Close",sOff:"Off.",sWait:"On. Connecting ...",sOn:"On.",sPhone:"On. Connected: {n}",sMissing:"Python packages are missing. Restart the app to install them.",sErr:"Not available.",none:"No device connected yet.",added:"Added {d}",online:"online",seen:"last seen {d}",never:"never connected",full:"At most {n} devices. Remove one first."}};
 const d=document.getElementById("phDlg"),q=id=>document.getElementById(id);
-let info=null,shown=false,armed=false,copied=false,timer=0;
+let info=null,shown=false,armed="",copied="",timer=0,armTimer=0,listSig="",full=false;
 const t=k=>(S[LANG]||S.de)[k];
+const day=s=>new Date(s*1000).toLocaleDateString(LANG,{day:"2-digit",month:"2-digit",year:"numeric"});
+const when=s=>new Date(s*1000).toLocaleString(LANG,{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+function list(devs,on){
+  const sig=JSON.stringify([LANG,on,armed,devs.map(v=>[v.id,v.name,v.online,v.online?0:v.seen])]);
+  if(sig===listSig)return;listSig=sig;
+  q("phList").replaceChildren(...devs.map(v=>{
+    const li=document.createElement("li"),box=document.createElement("div"),n=document.createElement("b"),m=document.createElement("span"),b=document.createElement("button");
+    n.textContent=v.name;                                         // sent by the device: text only
+    m.textContent=t("added").replace("{d}",day(v.added))+" · "+(v.online?t("online"):v.seen?t("seen").replace("{d}",when(v.seen)):t("never"));
+    b.className="btn sm"+(armed===v.id?" armed":"");b.type="button";b.textContent=t(armed===v.id?"sure":"remove");
+    b.onclick=()=>confirmTwice(v.id,()=>call("remove",v.id));
+    box.append(n,m);li.append(box,b);return li;
+  }));
+}
 function draw(){
   q("phTitle").textContent=t("title");q("phIntro").textContent=t("intro");q("phWarn").textContent=t("warn");q("phClose").textContent=t("close");
-  const i=info||{},on=!!i.enabled;
-  q("phState").textContent=t(!info?"sErr":!i.available?"sMissing":!on?"sOff":!i.connected?"sWait":i.phone?"sPhone":"sOn");
+  const i=info||{},on=!!i.enabled,devs=i.devices||[],p=i.pairing,live=devs.filter(v=>v.online).length;
+  let st=t(!info?"sErr":!i.available?"sMissing":!on?"sOff":!i.connected?"sWait":live?"sPhone":"sOn").replace("{n}",live);
+  if(info&&i.available&&!devs.length&&!p&&on)st+=" "+t("none");
+  if(full)st=t("full").replace("{n}",i.max);
+  q("phState").textContent=st;
   q("phToggle").textContent=t(on?"off":"on");q("phToggle").disabled=!info||(!i.available&&!on);
-  q("phKeyBox").hidden=!i.key;
-  const k=i.key||"";q("phKey").textContent=shown?k.replace(/(.{4})/g,"$1 ").trim():"\u2022\u2022\u2022\u2022 \u2022\u2022\u2022\u2022 \u2022\u2022\u2022\u2022";
-  q("phShow").textContent=t(shown?"hide":"show");q("phCopy").textContent=t(copied?"copied":"copy");q("phNew").textContent=t(armed?"sure":"nk");
+  q("phQrBox").hidden=!p;
+  if(p){
+    if(p.qr&&q("phQr").getAttribute("src")!==p.qr)q("phQr").src=p.qr;
+    q("phQr").hidden=!p.qr;q("phQr").alt="QR";
+    const left=Math.floor(p.expires_in/60)+":"+String(p.expires_in%60).padStart(2,"0");
+    q("phScan").textContent=t(p.qr?"scan":"noqr").replace("{t}",left);
+    q("phKey").textContent=p.key.replace(/(.{4})/g,"$1 ").trim();
+  }else{q("phQr").removeAttribute("src");q("phKey").textContent="";shown=false;}
+  q("phKey").hidden=!shown;
+  q("phShow").textContent=t(shown?"hide":"show");q("phCopy").textContent=t(copied==="key"?"copied":"copy");q("phCopyLink").textContent=t(copied==="url"?"copied":"link");q("phCancel").textContent=t("cancel");
+  list(devs,on);
+  q("phDevRow").hidden=!info||(!on&&!devs.length);
+  q("phAdd").hidden=!on||!!p;q("phAdd").textContent=t("add");q("phAdd").disabled=devs.length>=i.max;
+  q("phAll").hidden=!devs.length;q("phAll").textContent=t(armed==="*"?"sure":"all");q("phAll").classList.toggle("armed",armed==="*");
 }
-function call(action){return fetch("/api/remote",{method:"POST",headers:{"Content-Type":"application/json","X-MFS-Local":"1"},body:JSON.stringify({action})})
-  .then(r=>r.json()).then(j=>{if(j.ok)info=j;else if(j.error==="missing")info={available:false};else info=null;draw();}).catch(()=>{info=null;draw();});}
-function close(){clearInterval(timer);shown=armed=copied=false;info=null;q("phKey").textContent="";d.close();}
+function confirmTwice(key,run){
+  clearTimeout(armTimer);
+  if(armed!==key){armed=key;draw();armTimer=setTimeout(()=>{armed="";draw();},3500);return;}
+  armed="";run();
+}
+function call(action,id){return fetch("/api/remote",{method:"POST",headers:{"Content-Type":"application/json","X-MFS-Local":"1"},body:JSON.stringify({action,id})})
+  .then(r=>r.json()).then(j=>{if(j.ok){info=j;if(action!=="status")full=false;}else if(j.error==="missing")info={available:false};else if(j.error==="full")full=true;else info=null;draw();}).catch(()=>{info=null;draw();});}
+function close(){clearInterval(timer);clearTimeout(armTimer);shown=full=false;armed=copied=listSig="";info=null;q("phKey").textContent="";q("phQr").removeAttribute("src");q("phList").replaceChildren();d.close();}
+function copy(what){const p=info&&info.pairing;if(!p)return;navigator.clipboard.writeText(p[what]).then(()=>{copied=what;draw();setTimeout(()=>{copied="";draw();},1500);}).catch(()=>{shown=true;draw();});}
 q("phOpen").onclick=()=>{document.getElementById("pop").classList.remove("show");draw();d.showModal();call("status");timer=setInterval(()=>call("status"),2000);};
 q("phClose").onclick=close;d.addEventListener("cancel",e=>{e.preventDefault();close();});
 q("phToggle").onclick=()=>call(info&&info.enabled?"off":"on");
+q("phAdd").onclick=()=>call("add");
+q("phCancel").onclick=()=>{const p=info&&info.pairing;if(p)call("remove",p.id);};
+q("phAll").onclick=()=>confirmTwice("*",()=>call("remove_all"));
 q("phShow").onclick=()=>{shown=!shown;draw();};
-q("phCopy").onclick=()=>{if(info&&info.key)navigator.clipboard.writeText(info.key).then(()=>{copied=true;draw();setTimeout(()=>{copied=false;},1500);}).catch(()=>{shown=true;draw();});};
-q("phNew").onclick=()=>{if(!armed){armed=true;draw();setTimeout(()=>{armed=false;draw();},3500);return;}armed=false;call("new_key");};
+q("phCopy").onclick=()=>copy("key");
+q("phCopyLink").onclick=()=>copy("url");
 })();
 </script>
 </body>

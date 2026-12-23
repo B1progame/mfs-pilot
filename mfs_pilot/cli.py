@@ -254,8 +254,11 @@ def _atc_agent(a, ui_objs=None):
 
     def focus() -> bool:
         win = cap.refresh()
-        if win is not None:
+        for _ in range(5):                             # the user is often looking at the app: fetch MSFS first
+            if win is None or is_foreground(win):
+                break
             focus_window(win)
+            time.sleep(0.4)
         if win is None or not is_foreground(win):      # never type ATC digits into another program
             raise RuntimeError("MSFS is not in front, ATC key not sent")
         return True

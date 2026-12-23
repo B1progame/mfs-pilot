@@ -84,7 +84,7 @@ class RatePolicy:
     def safety_cap(self, st: State, phase: Phase, *, ap_engaged: bool, hand_fly: bool,
                    turn_pending: bool = False, time_to_tod_s: Optional[float] = None,
                    time_to_final_s: Optional[float] = None, atc_pending: bool = False,
-                   recent_go_around: bool = False, engine_out: bool = False, diverting: bool = False) -> tuple:
+                   recent_go_around: bool = False, engine_out: bool = False, taxi_fast: bool = False, diverting: bool = False) -> tuple:
         """Highest rate that is safe right now: (cap, reason). Applies to the user's rate in manual
         mode (and bounds the automatic one). Lead times scale with the rate: ``time_to_*`` are sim
         seconds and the margin is wall-clock seconds, so a faster rate needs a longer lead."""
@@ -102,7 +102,9 @@ class RatePolicy:
             lim(1.0, "go-around")
         if atc_pending:
             lim(1.0, "waiting for ATC")
-        if phase in GROUND_PHASES or phase in (Phase.ROLLOUT, Phase.DONE, Phase.ABORT) or st.on_ground:
+        if taxi_fast and phase in (Phase.TAXI_OUT, Phase.TAXI_IN):
+            lim(4.0, "taxiing")                    # straight taxi only; turns and stops are 1x
+        elif phase in GROUND_PHASES or phase in (Phase.ROLLOUT, Phase.DONE, Phase.ABORT) or st.on_ground:
             lim(1.0, "ground operations")
         elif phase in (Phase.APPROACH, Phase.LANDING):
             lim(1.0, "approach and landing")
@@ -485,6 +487,8 @@ class Pilot:
         self._taxi_name, self._hold_t = "", 0.0
         self.prompts, self._takeoff_wait = prompts, 0.0
         self._axes: dict = {}
+        self._breakaway_t = 0.0
+        self._frozen_key, self._frozen_t = None, 0.0
         self._assigned_ft = None
         self.intercom = intercom        # callable: press Enter in the game (welcome / announce)
         self._said = 0
@@ -902,7 +906,9 @@ class Pilot:
         if (self.stop_after == "takeoff" and self.phase in (Phase.TAKEOFF, Phase.CLIMB)
                 and not st.on_ground and st.alt_agl_ft >= 500.0):
             self._stage_reached(None, agl_hit=True)
-        if self.phase not in (Phase.DONE, Phase.ABORT) and not self._takeover_pause(st):
+        if self._frozen(st, dt):
+            pass                                    # the game hangs or shows a dialog: send nothing
+        elif self.phase not in (Phase.DONE, Phase.ABORT) and not self._takeover_pause(st):
             handler = getattr(self, "_ph_" + self.phase.value)
             cmd = handler(st, dt) or Controls()
             sr = self.safety.check(st, self.phase, cmd,
@@ -1000,6 +1006,18 @@ class Pilot:
         if self.bus is not None:
             for k in ("emergency", "engine_failure", "safety"):
                 self.bus.clear_alarm(k)
+
+    def _frozen(self, st: State, dt: float) -> bool:
+        """Position and heading unchanged although the sim reports speed: no live data any more."""
+        key = (st.lat, st.lon, st.heading_true)
+        self._frozen_t = self._frozen_t + dt if key == self._frozen_key and st.gs_kt > 1.0 else 0.0
+        self._frozen_key = key
+        if self._frozen_t < 12.0:
+            return False
+        if self._frozen_t - dt < 12.0:
+            self._emergency("sim_frozen", "Der Simulator liefert keine neuen Daten (Fehlermeldung oder Haenger "
+                                          "im Spiel?). Der Pilot sendet nichts, bis wieder Daten kommen.", pause=False)
+        return True
 
     def _emergency(self, key: str, text: str, pause: bool) -> None:
         """Safety event at a high sim rate: back to 1x at once, optionally pause the sim and tell the user."""
@@ -1239,7 +1257,16 @@ class Pilot:
                     time_to_tod_s=tod, time_to_final_s=final,
                     atc_pending=any(t.is_alive() for t in self._threads),
                     recent_go_around=st.t < self._rate_urgent_until, engine_out=self.engine_out,
-                    diverting=self.diverting)
+                    diverting=self.diverting, taxi_fast=self._taxi_fast(st))
+
+    def _taxi_fast(self, st: State) -> bool:
+        """Rolling straight with room ahead: the sim may run faster."""
+        if self.phase not in (Phase.TAXI_OUT, Phase.TAXI_IN) or self.sub != "drive" or st.gs_kt < 3.0:
+            return False
+        s = self.taxi.status()
+        return (abs(getattr(s, "heading_err_deg", 99.0)) < 8.0 and abs(getattr(s, "xtk_m", 99.0)) < 2.0
+                and getattr(s, "remaining_m", 0.0) > 60.0
+                and getattr(s, "target_kt", 0.0) >= 0.95 * self.ac.v_taxi_kt)    # no turn or stop coming
 
     def _manage_rate(self, st: State) -> None:
         pol = self.rate
@@ -1252,11 +1279,14 @@ class Pilot:
                 eff, forced = pol.floor(cap), True
             else:
                 eff = want
-            if eff > st.sim_rate + 1e-6 and not forced and st.t - pol._last_change < pol.min_dwell_s:
+            dwell = 4.0 if ctx["taxi_fast"] else pol.min_dwell_s
+            if eff > st.sim_rate + 1e-6 and not forced and st.t - pol._last_change < dwell:
                 eff = st.sim_rate             # a hazard just passed: wait before speeding up again
         else:
             urgent = self.engine_out or self.diverting or st.t < self._rate_urgent_until
-            if self.phase != Phase.CRUISE or urgent:
+            if ctx["taxi_fast"] and not urgent:
+                eff = 2.0
+            elif self.phase != Phase.CRUISE or urgent:
                 eff = 1.0
                 pol.force_one(st.t)
             else:
@@ -1638,6 +1668,13 @@ class Pilot:
                 self.sub = "next"
                 return Controls(throttle=0.0, brake_left=1.0, brake_right=1.0)
             self._taxi_watch(st, dt)
+            if st.gs_kt < 0.5 and (c.throttle or 0.0) > 0.3 and not (c.brake_left or 0.0) > 0.05:
+                self._breakaway_t += dt
+                if self._breakaway_t > 6.0:        # not moving: a little more power (thin air, friction)
+                    c.throttle = min(0.75, c.throttle + 0.04 * (self._breakaway_t - 6.0))
+                    c.parking_brake = False
+            else:
+                self._breakaway_t = 0.0
             return c
         return c
 

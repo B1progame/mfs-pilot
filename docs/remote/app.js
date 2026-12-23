@@ -7,10 +7,11 @@
       title: "Handy-Steuerung", pairT: "Mit deinem PC verbinden",
       pairP: "Sieh deinem Flug zu und steuere die KI vom Handy oder Tablet aus.",
       step1: "Öffne am PC die App MFS Pilot.",
-      step2: "Gehe zu Einstellungen, Handy-Steuerung, und wähle Einschalten.",
-      step3: "Dort steht der Schlüssel. Tippe oder füge ihn unten ein.",
+      step2: "Gehe zu Einstellungen, Handy-Steuerung, und wähle Gerät hinzufügen.",
+      step3: "Scanne den QR-Code mit der Kamera. Ohne Kamera: Schlüssel unten einfügen.",
       keyL: "Schlüssel", remember: "Auf diesem Gerät merken", connect: "Verbinden", badKey: "Das ist kein gültiger Schlüssel (43 Zeichen).",
-      privacy: "Alles zwischen Gerät und PC ist Ende-zu-Ende verschlüsselt. Der Schlüssel wird nur gespeichert, wenn du das anhakst.",
+      privacy: "Alles zwischen Gerät und PC ist Ende-zu-Ende verschlüsselt. Per QR-Code verbundene Geräte merken sich die Verbindung.",
+      removed: "Diese Verbindung wurde am PC entfernt.",
       linking: "Verbinde", waiting: "Warte auf den PC", live: "Verbunden", lost: "PC offline", off: "Am PC aus", clock: "Uhrzeit falsch",
       h_linking: "Verbindung wird aufgebaut.", h_waiting: "Ist die App offen und die Handy-Steuerung an?",
       h_lost: "Alte Daten von vor {a}. Steuerung gesperrt.", h_off: "Die Handy-Steuerung wurde am PC ausgeschaltet.",
@@ -35,10 +36,11 @@
       title: "Phone control", pairT: "Connect to your PC",
       pairP: "Watch your flight and steer the AI from your phone or tablet.",
       step1: "Open the MFS Pilot app on your PC.",
-      step2: "Go to Settings, Phone control, and choose Switch on.",
-      step3: "The key is shown there. Type or paste it below.",
+      step2: "Go to Settings, Phone control, and choose Add device.",
+      step3: "Scan the QR code with your camera. No camera: paste the key below.",
       keyL: "Key", remember: "Remember on this device", connect: "Connect", badKey: "That is not a valid key (43 characters).",
-      privacy: "Everything between this device and your PC is end-to-end encrypted. The key is only stored if you tick the box.",
+      privacy: "Everything between this device and your PC is end-to-end encrypted. Devices connected by QR code remember the connection.",
+      removed: "This connection was removed on the PC.",
       linking: "Connecting", waiting: "Waiting for PC", live: "Connected", lost: "PC offline", off: "Off on the PC", clock: "Clock mismatch",
       h_linking: "Setting up the connection.", h_waiting: "Is the app open and phone control on?",
       h_lost: "Old data from {a} ago. Controls are locked.", h_off: "Phone control was switched off on the PC.",
@@ -78,12 +80,20 @@
     if (D) { if (cmd !== "hello") note(t("demo")); return; }
     if (!keys || !client) return;
     const id = hexId(), msg = { v: 1, id, t: Date.now() / 1000 + offset, n: last ? last.n : "", cmd };
+    if (cmd === "hello") val = deviceLabel();
     if (val !== undefined) msg.val = val;
     const ok = client.publish(keys.topic + "/c", await P.seal(keys.toPc, keys.topic + "/c", msg));
     if (cmd === "hello") return;
     if (!ok) { note(t("lost")); return; }
     pending.set(id, setTimeout(() => { pending.delete(id); note(t("noAnswer")); }, 8000));
     note(t("sent"));
+  }
+
+  function deviceLabel() {                        // shown in the app's device list
+    const ua = navigator.userAgent;
+    if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "iPad";
+    const m = /iPhone|Android|Windows|Macintosh|Linux/.exec(ua);
+    return m ? (m[0] === "Macintosh" ? "Mac" : m[0]) : "Browser";
   }
 
   let noteTimer = 0;
@@ -112,11 +122,13 @@
   }
 
   async function receive(bytes) {
+    if (!keys) return;
     let m;
     try { m = await P.open(keys.fromPc, keys.topic + "/s", bytes); } catch (_) { return; }
     const why = P.checkStatus(m, last, Date.now() / 1000);
     badClock = why === "old";
     if (why) return;
+    if (m.s.removed) { forget(); $("pairErr").textContent = t("removed"); return; }
     const fresh = !last || last.n !== m.n;
     last = m; gotAt = Date.now(); offset = m.t - Date.now() / 1000;
     if (fresh) send("hello");
@@ -273,6 +285,8 @@
     if (remember) store.set("mfsPhoneKey", keyText.replace(/\s+/g, "")); else store.del("mfsPhoneKey");
     keys = k; last = null; gotAt = 0; $("key").value = ""; $("pairErr").textContent = "";
     showDash(true); show("flight");
+    if (client) client.close();
+    up = false;
     client = globalThis.MFSMqtt.connect({
       url: BROKER, topic: k.topic + "/s",
       onUp: () => { up = true; send("hello"); render(); },
@@ -300,6 +314,20 @@
   }
 
   if (window.top !== window.self) return;                       // never run inside someone else's frame
+
+  /* The QR code opens this page with #pair=<key>. Take the key and remove it from the address at once. */
+  function takePairKey() {
+    const m = /^#pair=(.*)$/.exec(location.hash);
+    if (!m) return "";
+    history.replaceState(null, "", location.pathname + location.search);
+    try { P.parseKey(m[1]); } catch (_) { $("pairErr").textContent = t("badKey"); return ""; }
+    return m[1];
+  }
+  const scanned = takePairKey();
+  window.addEventListener("hashchange", () => {                 // a new code scanned while the page is open
+    const k = takePairKey();
+    if (k && !D) { seen.clear(); alarmSig = ""; connect(k, true); }
+  });
   $("lang").onclick = () => { lang = lang === "de" ? "en" : "de"; store.set("mfsLang", lang); applyLang(); };
   $("pairForm").onsubmit = e => { e.preventDefault(); connect($("key").value, $("remember").checked); };
   $("bGo").onclick = () => {
@@ -329,6 +357,6 @@
     return;
   }
   applyLang();
-  const saved = store.get("mfsPhoneKey");
+  const saved = scanned || store.get("mfsPhoneKey");
   if (saved) { $("remember").checked = true; connect(saved, true); }
 })();

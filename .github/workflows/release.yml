@@ -80,7 +80,7 @@ jobs:
             if (-not (Test-Path "$app\$f")) { throw "missing $f" }
           }
           Push-Location $env:RUNNER_TEMP
-          & "$app\.venv\Scripts\python.exe" -c "import mfs_pilot, numpy, SimConnect, mss, win32api, rapidocr_onnxruntime, paho.mqtt.client, cryptography; print(mfs_pilot.__file__)"
+          & "$app\.venv\Scripts\python.exe" -c "import mfs_pilot, numpy, SimConnect, mss, win32api, rapidocr_onnxruntime, paho.mqtt.client, cryptography, segno; print(mfs_pilot.__file__)"
           if ($LASTEXITCODE) { throw 'import failed' }
           Pop-Location
           New-Item -ItemType Directory -Force "$app\runs" | Out-Null

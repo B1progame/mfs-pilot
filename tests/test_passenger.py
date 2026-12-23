@@ -114,7 +114,8 @@ def test_manual_rate_respected_then_forced_down_before_approach(tmp_path):
     for ph, r, _, _ in p.rec:
         rates.setdefault(ph, set()).add(round(r, 3))
     assert max(rates[Phase.CRUISE]) >= 2.0                           # user's rate respected in cruise
-    for ph in (Phase.TAXI_OUT, Phase.TAKEOFF, Phase.APPROACH, Phase.LANDING, Phase.ROLLOUT):
+    assert max(rates.get(Phase.TAXI_OUT, {1.0})) <= 4.0             # straight taxi may run faster
+    for ph in (Phase.TAKEOFF, Phase.APPROACH, Phase.LANDING, Phase.ROLLOUT):
         assert max(rates.get(ph, {1.0})) <= 1.0, (ph, rates[ph])     # forced down by the safety rules
     texts = [e["text"] for e in bus.get_snapshot()["events"]]
     assert any("Sim rate lowered" in t for t in texts)

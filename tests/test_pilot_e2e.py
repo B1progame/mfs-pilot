@@ -65,7 +65,7 @@ def test_sim_rate_raised_in_cruise_only(tmp_path):
     sim, pilot, s = run_demo("jet", wind=0.0, seed=4, max_rate=4.0, log_dir=tmp_path)
     assert s.ok
     ev = [e for e in logbook.read(s.log_path) if e.get("name") == "rate"]
-    assert ev and all(e["phase"] in ("cruise", "climb", "descent") for e in ev)
+    assert ev and all(e["phase"] in ("cruise", "climb", "descent", "taxi_out", "taxi_in") for e in ev)
     assert sim.sim_rate == 1.0                                  # back to 1x at the end
 
 
