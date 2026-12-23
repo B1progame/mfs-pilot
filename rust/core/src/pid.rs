@@ -27,9 +27,9 @@ pub fn lerp_table(x: f64, table: &[(f64, f64)]) -> Option<f64> {
 }
 
 pub struct Pid {
-    kp: f64,
-    ki: f64,
-    kd: f64,
+    pub kp: f64,
+    pub ki: f64,
+    pub kd: f64,
     out_min: f64,
     out_max: f64,
     i_limit: f64,
@@ -44,6 +44,17 @@ impl Pid {
     pub fn new(kp: f64, ki: f64, kd: f64, out_min: f64, out_max: f64) -> Self {
         let i_limit = out_min.abs().max(out_max.abs());
         Pid { kp, ki, kd, out_min, out_max, i_limit, i: 0.0, prev_meas: None, prev_err: None, last_output: 0.0, last_error: 0.0 }
+    }
+
+    /// Bound the integral contribution (Python's `i_limit` argument).
+    pub fn with_i_limit(mut self, i_limit: f64) -> Self {
+        self.i_limit = i_limit;
+        self
+    }
+
+    /// The integral contribution (already multiplied by ki).
+    pub fn integral(&self) -> f64 {
+        self.i
     }
 
     /// Clear state; `integral` pre-loads the integral contribution (bumpless transfer).
