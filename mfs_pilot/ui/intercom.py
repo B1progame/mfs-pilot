@@ -11,6 +11,10 @@ def press_enter() -> None:
     press_in_msfs("enter", "Enter", hold=0.25)
 
 
+def press_numpad_enter() -> None:
+    press_in_msfs("numpad_enter", "Numpad Enter", hold=0.25)
+
+
 def open_atc_window() -> None:
     """ScrollLock, the game's default key for the ATC window."""
     press_in_msfs("scrolllock", "ATC window key", hold=0.1)

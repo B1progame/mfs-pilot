@@ -41,6 +41,7 @@ class State:
     lon: float = 0.0
     alt_msl_ft: float = 0.0
     alt_agl_ft: float = 0.0
+    alt_ind_ft: float = 0.0        # what the altimeter shows (ATC and the autopilot use this); 0 = unknown
     ias_kt: float = 0.0
     gs_kt: float = 0.0
     vs_fpm: float = 0.0

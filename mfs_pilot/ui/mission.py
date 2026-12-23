@@ -8,7 +8,7 @@ import re
 import threading
 import time
 
-from .intercom import press_enter
+from .intercom import press_enter, press_numpad_enter
 
 log = logging.getLogger(__name__)
 _WANTS = re.compile(r"welcome|announce|announcement|intercom|via\s*radio", re.I)
@@ -30,8 +30,11 @@ def wants_enter(text: str) -> bool:
 
 
 class MissionWatcher:
-    def __init__(self, read=None, enter=press_enter, period: float = 2.5, repeat: float = 8.0):
+    def __init__(self, read=None, enter=press_enter, period: float = 2.5, repeat: float = 8.0, other=None):
         self.read = read or _read_panel
+        # if the panel stays after Enter, every second try uses the other Enter key
+        self.other = other or (press_numpad_enter if enter is press_enter else enter)
+        self.tries = 0
         self.enter, self.period, self.repeat = enter, period, repeat
         self.pending = False              # True while the panel still asks for Enter
         self.altitude_ft = None           # last altitude the game or ATC asked for
@@ -47,7 +50,10 @@ class MissionWatcher:
         self.pending = wants_enter(text)
         if self.pending and now - self._last >= self.repeat:
             self._last = now
-            self.enter()
+            self.tries += 1
+            (self.enter if self.tries % 2 else self.other)()
+        elif not self.pending:
+            self.tries = 0
 
     def start(self) -> "MissionWatcher":
         def loop():

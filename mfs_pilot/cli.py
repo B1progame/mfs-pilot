@@ -166,7 +166,11 @@ def start_ui(a, demo: bool = False):
     from .web.server import start_server
     bus = StatusBus()
     try:
-        h = start_server(bus, getattr(a, "port", 8791), open_browser=getattr(a, "open", False), demo=demo)
+        from .web.remote import RemoteBridge
+        remote = RemoteBridge(bus, keys_allowed=not demo)        # off unless switched on in the app
+        h = start_server(bus, getattr(a, "port", 8791), open_browser=getattr(a, "open", False), demo=demo,
+                         remote=remote)
+        remote.start()
     except OSError as e:
         print(f"dashboard not started ({e}); use --port or --no-ui")
         return None, None
@@ -353,7 +357,7 @@ def cmd_auto(a) -> int:
         return Pilot(sim, ac, plan, taxi_graph=builder.graph(plan.origin) if plan.origin else None,
                      intercom=press_enter, prompts=prompts, weather_rules={"warn_only": True},   # warn, never cancel
                      arr_graph=builder.graph(plan.destination) if plan.destination else None,
-                     atc=_atc_agent(a), rate_policy=RatePolicy(max_rate=a.max_rate, cruise_min_rate=2.0, min_dwell_s=30.0,
+                     atc=_atc_agent(a), rate_policy=RatePolicy(max_rate=a.max_rate, cruise_min_rate=2.0, tod_margin_s=30.0, min_dwell_s=30.0,
                                              hand_fly_max=1.0),   # live: hand flying swings above 1x
                      logger=Logbook(ROOT / "runs", name="auto"), takeover="off", bus=bus,
                      caps=sim.capabilities())

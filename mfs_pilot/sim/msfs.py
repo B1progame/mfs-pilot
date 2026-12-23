@@ -93,6 +93,7 @@ VARS = [
     ("lat", "PLANE LATITUDE", "degrees"),
     ("lon", "PLANE LONGITUDE", "degrees"),
     ("alt_msl", "PLANE ALTITUDE", "feet"),
+    ("alt_ind", "INDICATED ALTITUDE", "feet"),
     ("alt_agl", "PLANE ALT ABOVE GROUND", "feet"),
     ("ias", "AIRSPEED INDICATED", "knots"),
     ("gs", "GROUND VELOCITY", "knots"),
@@ -356,7 +357,7 @@ class MsfsSim(WeatherVarsMixin):
         return State(
             t=t,
             lat=g("lat"), lon=g("lon"),
-            alt_msl_ft=g("alt_msl"), alt_agl_ft=g("alt_agl"),
+            alt_msl_ft=g("alt_msl"), alt_agl_ft=g("alt_agl"), alt_ind_ft=g("alt_ind"),
             ias_kt=g("ias"), gs_kt=g("gs"), vs_fpm=g("vs"),
             pitch_deg=pitch, bank_deg=bank,
             heading_true=hdg_true, heading_mag=wrap360(g("hdg_mag")),

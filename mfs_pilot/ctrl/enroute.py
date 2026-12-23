@@ -101,6 +101,10 @@ class Enroute:
         self._vs_cmd_smooth: Optional[float] = None
 
     # ------------------------------------------------------------------ navigation
+    def _alt(self, st: State) -> float:
+        """Cruise altitudes (ATC, flight plan) mean the altimeter; descent is planned in true altitude."""
+        return st.alt_ind_ft if self.phase != "descent" and st.alt_ind_ft else st.alt_msl_ft
+
     def _bank_limit(self, st: State) -> float:
         lim = 0.8 * self.ac.max_bank_deg
         if st.alt_agl_ft < 1000.0:
@@ -173,7 +177,7 @@ class Enroute:
 
     def _vs_cmd(self, st: State, togo_m: float, speed_tgt: float) -> float:
         """Vertical speed demand for the altitude-managed phases (cruise, descent)."""
-        alt = st.alt_msl_ft
+        alt = self._alt(st)
         if self.phase == "descent":
             target = self.end_alt
             gs_ms = max(st.gs_kt, 50.0) * geo.KT_TO_MS
@@ -223,7 +227,7 @@ class Enroute:
             raw = geo.wrap180(st.heading_true - st.track_true)
             self._wca += (1.0 - math.exp(-dt / 6.0)) * (raw - self._wca)
         # ---- phase logic
-        alt = st.alt_msl_ft
+        alt = self._alt(st)
         if self.phase != "descent":
             if alt > self.end_alt + 300.0 and togo <= self._tod_m(st):
                 self.phase = "descent"
@@ -257,7 +261,7 @@ class Enroute:
     def _step_hand(self, st: State, dt: float, tcmd: float, togo: float, spd: float,
                    c: Controls) -> Controls:
         ac = self.ac
-        alt = st.alt_msl_ft
+        alt = self._alt(st)
         floor = ias_floor(ac, st.flaps)
         climbing = self.phase == "climb"
         alt_err = self.cruise_alt - alt
@@ -347,7 +351,7 @@ class Enroute:
                  spd: float) -> Controls:
         ac = self.ac
         c = Controls()
-        alt = st.alt_msl_ft
+        alt = self._alt(st)
         # ---- decide vertical sub-mode and command
         if self.phase in ("climb", "cruise"):
             alt_err = self.cruise_alt - alt
@@ -410,7 +414,9 @@ class Enroute:
             sim.set_ap_targets(vs_fpm=round(vs_cmd / 50.0) * 50.0)
             self._ap_vs_sent, self._ap_vs_t = vs_cmd, st.t
         if self._ap_alt_sent != alt_set:
-            sim.set_ap_targets(altitude_ft=alt_set)
+            # the autopilot works with the altimeter: convert a true (terrain) altitude while descending
+            off = st.alt_ind_ft - st.alt_msl_ft if self.phase == "descent" and st.alt_ind_ft else 0.0
+            sim.set_ap_targets(altitude_ft=alt_set + 100.0 * round(off / 100.0))
             self._ap_alt_sent = alt_set
         ok = True
         if not st.ap_master:
@@ -475,7 +481,7 @@ class Enroute:
         b = self._bad
         b["xtk"] = b["xtk"] + dt if abs(xtk) > 2.0 * NM and self.leg_from is not None else 0.0
         if want == "alt":
-            b["alt"] = b["alt"] + dt if abs(st.alt_msl_ft - alt_set) > 300.0 and \
+            b["alt"] = b["alt"] + dt if abs(self._alt(st) - alt_set) > 300.0 and \
                 abs(st.vs_fpm) < 150.0 else 0.0
             b["vs"] = 0.0
         else:

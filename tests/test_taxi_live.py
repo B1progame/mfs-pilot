@@ -268,3 +268,38 @@ def test_wind_wobble_does_not_slow_the_sim_with_autopilot():
     assert p.safety_cap(st, Phase.CRUISE, ap_engaged=True, hand_fly=False)[0] == 16.0
     assert p.target(st, Phase.CRUISE, ap_engaged=True, hand_fly=False) == 4.0
     assert p.safety_cap(st, Phase.CRUISE, ap_engaged=False, hand_fly=True)[0] == 1.0
+
+
+def test_unanswered_prompt_also_tries_numpad_enter():
+    from mfs_pilot.ui.mission import MissionWatcher
+    keys = []
+    w = MissionWatcher(read=lambda: "Press to acknowledge handoff and contact new center via radio",
+                       enter=lambda: keys.append("enter"), other=lambda: keys.append("numpad"))
+    for t in (10.0, 20.0, 30.0):
+        w.check(t)
+    assert keys == ["enter", "numpad", "enter"]
+
+
+def test_fast_forward_holds_until_shortly_before_descent():
+    from mfs_pilot.cli import build_demo
+    from mfs_pilot.pilot import RatePolicy
+    from mfs_pilot.types import Phase
+    st = build_demo("c172", seed=1)[0].read()
+    st.on_ground, st.alt_agl_ft, st.vs_fpm = False, 6000.0, 0.0
+    st.bank_deg = st.r_rate = st.p_rate = st.q_rate = 0.0
+    p = RatePolicy(tod_margin_s=30.0)
+    assert p.safety_cap(st, Phase.CRUISE, ap_engaged=True, hand_fly=False, time_to_tod_s=16 * 60.0)[0] == 16.0
+    assert p.safety_cap(st, Phase.CRUISE, ap_engaged=True, hand_fly=False, time_to_tod_s=90.0)[0] == 2.0
+
+
+def test_cruise_altitude_means_the_altimeter():
+    from mfs_pilot.cli import build_demo
+    from mfs_pilot.ctrl.enroute import Enroute
+    from mfs_pilot.types import Waypoint
+    sim, ac = build_demo("c172", seed=1)[:2]
+    st = sim.read()
+    st.alt_msl_ft, st.alt_ind_ft, st.alt_agl_ft, st.ias_kt, st.on_ground = 8800.0, 9240.0, 5000.0, 110.0, False
+    e = Enroute(ac, [Waypoint(st.lat + 2.0, st.lon, alt_ft=8800.0)], 8800.0, sim=sim, mode="hand")
+    e.phase = "cruise"
+    e.step(st, 0.1)
+    assert e.status["alt_err_ft"] < -400.0      # 440 ft too high for ATC, although the true altitude matches

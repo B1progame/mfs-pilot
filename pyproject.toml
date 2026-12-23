@@ -3,7 +3,7 @@ name = "mfs-pilot"
 version = "0.1.0"
 description = "Hands-off MSFS 2024 pilot: taxi, takeoff, cruise, land, ATC, career loop"
 requires-python = ">=3.11"
-dependencies = ["numpy", "SimConnect", "mss", "pywin32; sys_platform == 'win32'"]
+dependencies = ["numpy", "SimConnect", "mss", "paho-mqtt>=2.0", "cryptography>=42", "pywin32; sys_platform == 'win32'"]
 
 [project.optional-dependencies]
 ocr = ["rapidocr-onnxruntime"]

@@ -15,7 +15,7 @@ from typing import Callable, Optional
 SCAN = {
     "esc": (0x01, False), "1": (0x02, False), "2": (0x03, False), "3": (0x04, False), "4": (0x05, False),
     "5": (0x06, False), "6": (0x07, False), "7": (0x08, False), "8": (0x09, False), "9": (0x0A, False),
-    "0": (0x0B, False), "backspace": (0x0E, False), "tab": (0x0F, False), "enter": (0x1C, False),
+    "0": (0x0B, False), "backspace": (0x0E, False), "tab": (0x0F, False), "enter": (0x1C, False), "numpad_enter": (0x1C, True),
     "ctrl": (0x1D, False), "shift": (0x2A, False), "alt": (0x38, False), "space": (0x39, False),
     "`": (0x29, False), ";": (0x27, False), "'": (0x28, False), ",": (0x33, False), ".": (0x34, False),
     "scrolllock": (0x46, False), "capslock": (0x3A, False),

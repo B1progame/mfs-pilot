@@ -18,7 +18,7 @@ use tauri_plugin_notification::NotificationExt;
 
 const LOG_MAX: usize = 800;
 const PY_CHECK: &str = "import importlib.util as u,sys;\
-sys.exit(0 if all(u.find_spec(m) for m in ('numpy','SimConnect','mss','win32api','rapidocr_onnxruntime')) else 1)";
+sys.exit(0 if all(u.find_spec(m) for m in ('numpy','SimConnect','mss','win32api','rapidocr_onnxruntime','paho','cryptography')) else 1)";
 
 #[derive(Clone)]
 struct Step {

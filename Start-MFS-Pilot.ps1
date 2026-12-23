@@ -49,7 +49,7 @@ if (-not (Test-Path $venvPy)) {
 }
 
 # 3) install once
-& $venvPy -c "import numpy, SimConnect, mss, pytest, rapidocr_onnxruntime" 2>$null
+& $venvPy -c "import numpy, SimConnect, mss, pytest, rapidocr_onnxruntime, paho.mqtt.client, cryptography" 2>$null
 if ($LASTEXITCODE -ne 0) {
     if ($CheckOnly) {
         Say 'Pakete fehlen noch (wird beim normalen Start installiert).' 'Yellow'

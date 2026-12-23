@@ -32,6 +32,7 @@ class _Handler(BaseHTTPRequestHandler):
     bus: StatusBus
     stop_event: threading.Event
     keys_allowed: bool = True       # off for the demo: it must never type into a real game
+    remote = None                   # phone control (web/remote.py), when the app offers it
 
     def log_message(self, fmt, *args):  # keep the console quiet
         pass
@@ -86,18 +87,38 @@ class _Handler(BaseHTTPRequestHandler):
         return True
 
     def _manual(self, data: dict) -> None:
-        action = str(data.get("action"))
-        if action in MANUAL_ACTIONS:
-            if not self.bus.push_manual(action):
-                return self._json(409, {"ok": False, "error": "no_sim"})
-        elif action in ("enter", "atc_window"):
-            if not self.keys_allowed:
-                return self._json(409, {"ok": False, "error": "demo"})
-            from ..ui import intercom
-            (intercom.press_enter if action == "enter" else intercom.open_atc_window)()
-        else:
-            return self._json(400, {"ok": False, "error": f"unknown action: {action}"})
-        self._json(200, {"ok": True})
+        self._json(*do_manual(self.bus, str(data.get("action")), self.keys_allowed))
+
+    def _local_only(self) -> bool:
+        """For the pairing key: stricter than the other routes. Only this very page on this PC: loopback
+        Host, an Origin (if any) that is exactly it, and a header no other site can send without a
+        preflight (which this server never answers)."""
+        origin = self.headers.get("Origin")
+        return (self._host_ok() and self.headers.get("X-MFS-Local") == "1"
+                and (not origin or origin == "http://" + (self.headers.get("Host") or ""))
+                and self.headers.get("Sec-Fetch-Site") in (None, "same-origin", "none")
+                and (self.headers.get("Content-Type") or "").startswith("application/json"))
+
+    def _phone(self) -> None:
+        if not self._local_only():
+            self.close_connection = True
+            return self._json(403, {"ok": False, "error": "forbidden"})
+        if self.remote is None:
+            return self._json(404, {"ok": False, "error": "unavailable"})
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            action = json.loads(self.rfile.read(max(0, min(n, 1024))) or b"{}").get("action")
+            if action in ("on", "off", "new_key"):
+                if action == "on" and not self.remote.available():
+                    return self._json(409, {"ok": False, "error": "missing"})
+                was_on = self.remote.info()["enabled"]
+                self.remote.set_enabled(action == "on" or (action == "new_key" and was_on),
+                                        new_key=action == "new_key")
+            elif action != "status":
+                return self._json(400, {"ok": False, "error": "unknown action"})
+            self._json(200, dict(self.remote.info(), ok=True))
+        except (ValueError, TypeError, AttributeError, OSError):
+            self._json(400, {"ok": False, "error": "bad request"})
 
     # ---- routes -----------------------------------------------------------
     def do_GET(self):
@@ -118,6 +139,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path == "/api/remote":
+            return self._phone()
         if path not in ("/api/command", "/api/manual"):
             return self._send(404, b"not found", "text/plain")
         if not self._origin_ok() or (path == "/api/manual" and not self._host_ok()):
@@ -186,6 +209,21 @@ class _Handler(BaseHTTPRequestHandler):
             pass
 
 
+def do_manual(bus: StatusBus, action: str, keys_allowed: bool) -> tuple:
+    """The manual buttons, for the local page and for a paired phone. -> (http code, body)."""
+    if action in MANUAL_ACTIONS:
+        if not bus.push_manual(action):
+            return 409, {"ok": False, "error": "no_sim"}
+    elif action in ("enter", "atc_window"):
+        if not keys_allowed:
+            return 409, {"ok": False, "error": "demo"}
+        from ..ui import intercom
+        (intercom.press_enter if action == "enter" else intercom.open_atc_window)()
+    else:
+        return 400, {"ok": False, "error": f"unknown action: {action}"}
+    return 200, {"ok": True}
+
+
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False  # on Windows SO_REUSEADDR would let us steal another app's port
@@ -197,9 +235,12 @@ class ServerHandle:
         self.httpd, self.thread, self._stop_event, self.demo = httpd, thread, stop_event, demo
         self.port = httpd.server_address[1]
         self.url = f"http://{HOST}:{self.port}/"
+        self.remote = httpd.RequestHandlerClass.remote
 
     def stop(self) -> None:
         self._stop_event.set()
+        if self.remote:
+            self.remote.close()
         if self.demo:
             self.demo.stop()
         self.httpd.shutdown()
@@ -208,9 +249,10 @@ class ServerHandle:
 
 
 def start_server(bus: StatusBus, port: int = 8765, open_browser: bool = False,
-                 demo: bool = False) -> ServerHandle:
+                 demo: bool = False, remote=None) -> ServerHandle:
     stop_event = threading.Event()
-    handler = type("Handler", (_Handler,), {"bus": bus, "stop_event": stop_event, "keys_allowed": not demo})
+    handler = type("Handler", (_Handler,), {"bus": bus, "stop_event": stop_event, "keys_allowed": not demo,
+                                        "remote": remote})
     httpd = _Server((HOST, port), handler)
     thread = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.2},
                               name="mfs-pilot-web", daemon=True)
