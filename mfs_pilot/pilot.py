@@ -22,16 +22,18 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
+from . import divert as dv
 from . import geo
 from .atc.policy import AtcGoal, ParsedClearance, choose_option, parse_clearance
-from .ctrl.approach import Approach, GoAround, plan_arrival
+from .ctrl.approach import Approach, GoAround, default_final_fix_nm, glide_alt_ft, plan_arrival
 from .ctrl.common import (NM, AttitudeHold, ap_off, RunwayFrame, SpeedPitch, bank_for_track, intercept_track,
                           track_for_state)
-from .ctrl.enroute import Enroute
+from .ctrl.enroute import Enroute, max_descent_for
 from .ctrl.landing import Landing
 from .ctrl.takeoff import Takeoff
 from .ctrl.taxi import TaxiController
 from .progress import FlightProgress
+from .ui.ocr import normalize
 from .logbook import Logbook
 from .mind import Mind
 from .nav.taxi_graph import fillet_latlon, norm_name
@@ -82,7 +84,7 @@ class RatePolicy:
     def safety_cap(self, st: State, phase: Phase, *, ap_engaged: bool, hand_fly: bool,
                    turn_pending: bool = False, time_to_tod_s: Optional[float] = None,
                    time_to_final_s: Optional[float] = None, atc_pending: bool = False,
-                   recent_go_around: bool = False, engine_out: bool = False) -> tuple:
+                   recent_go_around: bool = False, engine_out: bool = False, diverting: bool = False) -> tuple:
         """Highest rate that is safe right now: (cap, reason). Applies to the user's rate in manual
         mode (and bounds the automatic one). Lead times scale with the rate: ``time_to_*`` are sim
         seconds and the margin is wall-clock seconds, so a faster rate needs a longer lead."""
@@ -94,6 +96,8 @@ class RatePolicy:
                 cap, why = c, reason
         if engine_out:
             lim(1.0, "engine failure")
+        if diverting:
+            lim(1.0, "emergency landing")
         if recent_go_around:
             lim(1.0, "go-around")
         if atc_pending:
@@ -186,6 +190,11 @@ class AtcAgent:
     def request(self, goal: str, pilot: "Pilot") -> Optional[str]:   # pragma: no cover - interface
         return None
 
+    def ask_divert(self, icao: str, emergency: bool, note: Callable[[list], None]) -> tuple:
+        """May we land at ``icao``? -> (status, heard text); status: approved, refused, not_listed,
+        no_option, no_answer. ``note(options)`` receives every menu that was seen."""
+        return "no_answer", None
+
 
 class NullAtc(AtcAgent):
     pass
@@ -233,6 +242,55 @@ class MenuAtc(AtcAgent):
             self.menu.choose(idx)
         self.menu.close()
         return self.text_reader() if self.text_reader else None
+
+    def ask_divert(self, icao: str, emergency: bool, note: Callable[[list], None]) -> tuple:
+        first = [AtcGoal.NEAREST_AIRPORT, AtcGoal.CHANGE_DESTINATION, AtcGoal.REQUEST_LANDING]
+        first = [AtcGoal.DECLARE_EMERGENCY] + first if emergency else first + [AtcGoal.DECLARE_EMERGENCY]
+        self.menu.open()
+        opts = self.menu.wait_for_menu()
+        note(opts)
+        try:
+            if not opts:
+                return "no_answer", None
+            for goal in first:
+                idx = choose_option(opts, goal, fallback=False)
+                if idx is not None:
+                    break
+            else:
+                return "no_option", None
+            self.menu.choose(idx)
+            asked = goal in (AtcGoal.REQUEST_LANDING, AtcGoal.DECLARE_EMERGENCY)
+            listed = False
+            for _ in range(4):                       # submenus, then ATC's answer
+                nxt = self.menu.wait_for_menu_change(timeout=15.0)
+                text = self.text_reader() if self.text_reader else None
+                if text:
+                    low = normalize(text)
+                    if any(w in low for w in ("unable", "negative", "denied", "not available", "nicht moglich",
+                                              "abgelehnt", "negativ", "nicht verfugbar")):
+                        return "refused", text
+                    if any(w in low for w in ("cleared", "approved", "genehmigt", "freigegeben", "landefreigabe")):
+                        return "approved", text
+                if not nxt:
+                    break
+                note(nxt)
+                ours = next((o.index for o in nxt if icao.lower() in normalize(o.text)), None)
+                land = choose_option(nxt, AtcGoal.REQUEST_LANDING, fallback=False)
+                ack = choose_option(nxt, AtcGoal.ACK, fallback=False)
+                if ours is not None and not listed:
+                    self.menu.choose(ours)
+                    listed = asked = True
+                elif land is not None:
+                    self.menu.choose(land)
+                    asked = True
+                elif ack is not None and asked:      # ATC said something we are to read back
+                    self.menu.choose(ack)
+                    return "approved", text
+                else:
+                    return ("no_answer" if asked else "not_listed"), text
+            return "no_answer", None
+        finally:
+            self.menu.close()
 
 
 # ======================================================================================== sequences
@@ -384,8 +442,17 @@ class Pilot:
                  caps: Optional[dict] = None, taxi_in: bool = True, bus=None,
                  realtime: float = 0.0, publish_hz: float = 10.0, write_note: bool = True,
                  notes_dir=None, stop_after: Optional[str] = None, weather_rules: Optional[dict] = None, prompts=None,
-                 mind=None, mind_hz: float = 4.0):
+                 mind=None, mind_hz: float = 4.0, airports=None):
         self.sim, self.ac, self.plan = sim, aircraft, plan
+        self.airports = airports            # divert.AirportSource; made on first use when None
+        self.diverting = False              # set for the rest of the flight: sim rate stays 1x
+        self.divert_result: Optional[dict] = None
+        self._divert_lock = threading.Lock()
+        self._divert_req: Optional[tuple] = None
+        self._divert_found: Optional[dict] = None
+        self._divert_texts: Optional[tuple] = None      # (now, why) shown by the dashboard
+        self._divert_thread: Optional[threading.Thread] = None
+        self._atc_lock = threading.Lock()
         self.dep_rw: Runway = plan.dep_runway
         self.arr_rw: Runway = plan.arr_runway
         self._taxi_name, self._hold_t = "", 0.0
@@ -501,11 +568,12 @@ class Pilot:
                            sim=sim, mode="auto", dest_elev_ft=self.arr_rw.elevation_ft,
                            ap_available=self.ap_ok, end_alt_ft=kw.get("end_alt_ft"))
         if name == "approach":
-            return Approach(ac, self.arr_rw, sim=sim, final_fix_nm=kw.get("final_fix_nm"))
+            return Approach(ac, self.arr_rw, sim=sim, final_fix_nm=kw.get("final_fix_nm"),
+                            use_ils=not self.diverting)      # radios are still on the old ILS
         if name == "goaround":
             return GoAround(ac, self.arr_rw, sim=sim)
         if name == "landing":
-            return Landing(ac, self.arr_rw, sim=sim)
+            return Landing(ac, self.arr_rw, sim=sim, use_ils=not self.diverting)
         if name == "glide":
             return GlideController(ac, self.arr_rw, sim=sim)
         raise KeyError(name)
@@ -599,7 +667,8 @@ class Pilot:
             self._threads.append(t)
             return None
         try:
-            txt = self.atc.request(goal, self)
+            with self._atc_lock:
+                txt = self.atc.request(goal, self)
         except Exception as e:  # noqa: BLE001
             self.log.error(self.state.t if self.state else 0.0, f"atc {goal}: {e}", e)
             return None
@@ -743,6 +812,7 @@ class Pilot:
         self._detect_touchdown(prev, st)
         self._engine_watch(st, dt)
         self._check_emergencies(st)
+        self._divert_tick(st)
         cmd: Controls = Controls()
         if (self.stop_after == "takeoff" and self.phase in (Phase.TAKEOFF, Phase.CLIMB)
                 and not st.on_ground and st.alt_agl_ft >= 500.0):
@@ -881,6 +951,8 @@ class Pilot:
                     self._pause_reason = "paused by you"
             elif n == "resume":
                 self._resume()
+            elif n == "divert":
+                self.request_divert()
             elif n == "stop":
                 self._abort("stopped from dashboard")
             elif n == "kill":
@@ -927,7 +999,10 @@ class Pilot:
         if now - self._last_mind_pub >= self._mind_period or self.phase in (Phase.DONE, Phase.ABORT):
             self._last_mind_pub = now
             try:
-                self.bus.set_mind(self.mind.snapshot())
+                snap = self.mind.snapshot()
+                if self._divert_texts:
+                    snap["now"], snap["why"] = self._divert_texts
+                self.bus.set_mind(snap)
             except Exception:  # noqa: BLE001
                 log.debug("mind publish failed", exc_info=True)
         try:
@@ -1078,7 +1153,8 @@ class Pilot:
                     turn_pending=self._turn_pending(st) if self.phase == Phase.CRUISE else False,
                     time_to_tod_s=tod, time_to_final_s=final,
                     atc_pending=any(t.is_alive() for t in self._threads),
-                    recent_go_around=st.t < self._rate_urgent_until, engine_out=self.engine_out)
+                    recent_go_around=st.t < self._rate_urgent_until, engine_out=self.engine_out,
+                    diverting=self.diverting)
 
     def _manage_rate(self, st: State) -> None:
         pol = self.rate
@@ -1094,7 +1170,7 @@ class Pilot:
             if eff > st.sim_rate + 1e-6 and not forced and st.t - pol._last_change < pol.min_dwell_s:
                 eff = st.sim_rate             # a hazard just passed: wait before speeding up again
         else:
-            urgent = self.engine_out or st.t < self._rate_urgent_until
+            urgent = self.engine_out or self.diverting or st.t < self._rate_urgent_until
             if self.phase != Phase.CRUISE or urgent:
                 eff = 1.0
                 pol.force_one(st.t)
@@ -1188,7 +1264,7 @@ class Pilot:
         elif not st.on_ground:
             self._preflight_weather(st, airborne=True)
         if not st.on_ground:            # airborne start (e.g. user is already flying): join the enroute
-            here = 100.0 * round(st.alt_msl_ft / 100.0)          # taking over: never start by descending
+            here = 100.0 * round((st.alt_ind_ft or st.alt_msl_ft) / 100.0)          # taking over: never start by descending
             self.plan.cruise_alt_ft = max(100.0 * round((self.plan.cruise_alt_ft or 0.0) / 100.0), here)
             self._enter_enroute(st, from_here=True)     # take over: only the waypoints still ahead
             self.goto(Phase.CRUISE, "airborne start")
@@ -1539,6 +1615,8 @@ class Pilot:
     def _follow_assigned_altitude(self) -> None:
         """ATC / Mission Steps name another altitude: fly that one (not while descending)."""
         alt = getattr(self.prompts, "altitude_ft", None)
+        if self.diverting:                  # the old mission's altitude no longer applies
+            return
         if (alt and alt != self._assigned_ft and 1500.0 <= alt <= 45000.0
                 and self.phase in (Phase.CLIMB, Phase.CRUISE) and hasattr(self.ctl, "cruise_alt")):
             self._assigned_ft = alt
@@ -1593,6 +1671,195 @@ class Pilot:
         return c
 
     _ph_climb = _ph_cruise = _ph_descent = _ph_enroute_common
+
+    # ---------------------------------------------------------------- forced / emergency landing
+    def request_divert(self, emergency: bool = False) -> bool:
+        """Land at the nearest suitable airport. Thread safe; the flight loop does the work.
+        False when a divert is already running or the flight is over."""
+        with self._divert_lock:
+            if self.phase in (Phase.DONE, Phase.ABORT) or self._divert_req is not None \
+                    or self._divert_found is not None \
+                    or (self._divert_thread is not None and self._divert_thread.is_alive()):
+                return False
+            self._divert_req = (bool(emergency),)
+            return True
+
+    def _divert_say(self, level: str, text: str, why: str = "") -> None:
+        self._divert_texts = (text, why or "Notlandung: Simulationsrate bleibt auf 1x.")
+        self.mind.decide("warn", text, why=why)
+        self.log.event(self.state.t if self.state else 0.0, "divert_info", phase=self.phase.value, text=text)
+        log.warning("divert: %s", text)
+        if self.bus is not None:
+            self.bus.push_event(level, text[:200])
+            self.bus.raise_alarm("divert", "warn", text[:200], sound=True)
+
+    def _divert_tick(self, st: State) -> None:
+        with self._divert_lock:
+            req, self._divert_req = self._divert_req, None
+            found, self._divert_found = self._divert_found, None
+        if found is not None:
+            self._divert_apply(st, found)
+        if req is None:
+            return
+        if st.on_ground or self.phase not in AIR_PHASES:
+            if self.phase == Phase.TAKEOFF:          # ask again as soon as we are flying
+                with self._divert_lock:
+                    self._divert_req = req
+                return
+            self._divert_say("warn", "Notlandung nicht möglich: das Flugzeug ist am Boden.")
+            self._divert_texts = None
+            return
+        if self.phase == Phase.LANDING and st.alt_agl_ft < 300.0:
+            self._divert_say("warn", "Schon kurz vor dem Aufsetzen, ich lande hier auf Piste "
+                             f"{self.arr_rw.ident}.")
+            return
+        emergency = req[0] or self.engine_out
+        self.diverting = True
+        self.rate.force_one(st.t)
+        self.rate.user_rate = min(self.rate.user_rate, 1.0)
+        if st.sim_rate > 1.0 + 1e-6:
+            self.sim.set_sim_rate(1.0)
+        self._divert_say("warn", "Notlandung: ich suche den nächsten geeigneten Flughafen.")
+        wind = None
+        try:
+            from . import weather as wx
+            w = wx.read_weather(self.sim)            # here: the sim link belongs to this thread
+            if w.valid:
+                wind = (w.wind_dir, w.wind_kt)
+        except Exception:  # noqa: BLE001
+            log.debug("no wind", exc_info=True)
+        args = (st.lat, st.lon, wind, st.alt_msl_ft - st.alt_agl_ft, emergency)
+        if self.atc_async:
+            self._divert_thread = threading.Thread(target=self._divert_search, args=args, daemon=True)
+            self._divert_thread.start()
+        else:
+            self._divert_search(*args)
+
+    def _divert_search(self, lat: float, lon: float, wind, ground_ft: float, emergency: bool) -> None:
+        """Worker: candidates, then the radio. Only hands a result to the flight loop."""
+        try:
+            if self.airports is None:
+                self.airports = dv.default_source(self.sim)
+            cands = self.airports.candidates(self.ac, lat, lon, wind, ground_ft,
+                                             extra_runways=(self.plan.arr_runway, self.plan.dep_runway))
+        except Exception as e:  # noqa: BLE001
+            self.log.error(self.state.t if self.state else 0.0, f"divert search: {e}", e)
+            cands = []
+        found = dict(cand=None, radio="", emergency=emergency, asked=[])
+        if cands:
+            found.update(cand=cands[0], radio="none")
+            if emergency:                            # fly there first, tell ATC afterwards
+                with self._divert_lock:
+                    self._divert_found = dict(found)
+                found["radio"] = self._ask_divert(cands[0], True)[0]
+                self._event("divert_radio", icao=cands[0].icao, answer=found["radio"])
+                return
+            for c in cands[:3]:
+                if c.too_short and c is not cands[0]:
+                    break
+                status, text = self._ask_divert(c, False)
+                found["asked"].append((c.icao, status))
+                self._event("divert_radio", icao=c.icao, answer=status, text=text)
+                if status == "approved":
+                    found.update(cand=c, radio="approved")
+                    break
+                found["radio"] = status
+                if isinstance(self.atc, NullAtc):
+                    break
+        with self._divert_lock:
+            self._divert_found = found
+
+    def _ask_divert(self, cand, emergency: bool) -> tuple:
+        ask = getattr(self.atc, "ask_divert", None)
+        if ask is None:
+            return "no_answer", None
+
+        def note(opts):
+            self._event("divert_menu", icao=cand.icao, options=" | ".join(o.text for o in opts)[:160])
+        try:
+            with self._atc_lock:
+                return ask(cand.icao, emergency, note)
+        except Exception as e:  # noqa: BLE001
+            self.log.error(self.state.t if self.state else 0.0, f"atc divert: {e}", e)
+            return "no_answer", None
+
+    def _divert_apply(self, st: State, found: dict) -> None:
+        c = found["cand"]
+        self.divert_result = dict(icao=c.icao if c else None, runway=c.runway.ident if c else None,
+                                  radio=found["radio"], asked=found["asked"])
+        if st.on_ground or self.phase not in AIR_PHASES:
+            return
+        if c is None or (c.too_short and not found["emergency"]):
+            self._divert_say("warn", "Kein Flughafen mit ausreichend langer Piste gefunden. Ich fliege "
+                             f"weiter nach {self.plan.destination or self.arr_rw.icao}.")
+            return
+        rw = c.runway
+        radio = {"approved": "Landung genehmigt", "refused": "Funk hat abgelehnt, ich lande trotzdem",
+                 "not_listed": "Flughafen nicht im Funkmenü, ich lande trotzdem",
+                 "no_option": "Keine passende Funkoption, ich lande trotzdem",
+                 "no_answer": "Keine Antwort vom Funk, ich lande trotzdem",
+                 "none": "Funkmeldung folgt, ich fliege sofort hin"}.get(found["radio"], "ohne Funkantwort")
+        text = (f"Notlandung in {c.icao}, {c.dist_nm:.0f} NM, Piste {rw.ident} ({c.length_m:.0f} m). "
+                f"Funk: {radio}.")
+        why = "Nächster geeigneter Flughafen"
+        why += ", befestigte Piste" if c.paved else ", unbefestigte Piste" if c.paved is False else ""
+        if c.headwind_kt >= 3.0:
+            why += f", {c.headwind_kt:.0f} kt Gegenwind"
+        if c.too_short:
+            why = "Achtung: die Piste ist eigentlich zu kurz, es gibt keine längere in der Nähe"
+        if self.engine_out and self.ac.engines <= 1:
+            reach = st.alt_agl_ft * geo.M_PER_FT * float(self.ac.extra.get("glide_ratio", 9.0)) * 0.8
+            if geo.distance_m(st.lat, st.lon, rw.threshold_lat, rw.threshold_lon) > reach:
+                self._divert_say("warn", f"{c.icao} ist im Gleitflug nicht erreichbar, ich gleite weiter "
+                                 f"zur Piste {self.arr_rw.ident}.")
+                return
+        self._divert_say("warn", text, why + ".")
+        same = (rw.ident == self.arr_rw.ident
+                and geo.distance_m(rw.threshold_lat, rw.threshold_lon,
+                                   self.arr_rw.threshold_lat, self.arr_rw.threshold_lon) < 100.0)
+        if same and self.phase in (Phase.DESCENT, Phase.APPROACH, Phase.LANDING):
+            return                                   # already on the way down to exactly this runway
+        self._event("divert", to=rw.ident, icao=c.icao)
+        self.arr_rw = self.plan.arr_runway = rw
+        self.plan.destination = c.icao
+        self.plan.parking_lat = self.plan.parking_lon = 0.0
+        self.arr_graph = c.graph
+        self.clearance = ParsedClearance()
+        self.go_arounds, self.sub, self._td_done = 0, "", False
+        self._prog = None
+        self.plan.waypoints = []
+        if self.engine_out and self.ac.engines <= 1:
+            self.ctl = self._make("glide")
+            self.goto(Phase.APPROACH, f"emergency glide to {c.icao}")
+            self.sub = "glide"
+        else:
+            alt = 100.0 * round(st.alt_msl_ft / 100.0)
+            fix_nm = default_final_fix_nm(self.ac)
+            fix_alt = glide_alt_ft(self.ac, rw, -fix_nm * NM)
+            self.plan.cruise_alt_ft = max(alt, 100.0 * math.ceil(fix_alt / 100.0))
+            self.plan.waypoints = self._divert_extension(st, rw, fix_nm, max(alt - fix_alt, 0.0))
+            self._enter_enroute(st)
+            self.goto(Phase.CRUISE, f"emergency landing at {c.icao}")
+            self._phase_t = 0.0
+        self.mind.attach(self.plan, self.ac)
+        if self.bus is not None:
+            self.bus.set_plan(self.plan)
+
+    def _divert_extension(self, st: State, rw: Runway, fix_nm: float, loss_ft: float) -> list:
+        """Too close to get down on a straight line: one extra waypoint further out."""
+        gs = max(st.gs_kt, 60.0)
+        vs = max(300.0, min(5.3 * gs, 0.85 * max_descent_for(self.ac)))
+        need_nm = loss_ft / vs * gs / 60.0 + 2.0
+        fr = RunwayFrame(rw)
+        f_lat, f_lon = fr.point(-fix_nm * NM)
+        have_nm = geo.distance_m(st.lat, st.lon, f_lat, f_lon) / NM
+        if need_nm <= have_nm + 1.0:
+            return []
+        out_nm = min(max((need_nm - have_nm) / 2.0 + 2.0, 3.0), 25.0)
+        _, cross = fr.locate(st.lat, st.lon)
+        brg = geo.wrap360(rw.heading_true + 180.0 + (-45.0 if cross >= 0 else 45.0))
+        la, lo = geo.offset(f_lat, f_lon, brg, out_nm * NM)
+        return [Waypoint(la, lo, name="DESC")]
 
     # ---------------------------------------------------------------- APPROACH / go-around
     def _go_around(self, reason: str) -> None:

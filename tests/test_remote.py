@@ -176,3 +176,11 @@ def test_endpoint_is_local_only_and_toggles(tmp_path, monkeypatch):
         assert post("rm -rf")[0] == 400
     finally:
         h.stop()
+
+
+def test_divert_is_on_the_bus_and_the_phone():
+    from mfs_pilot.web.bus import COMMANDS
+    from mfs_pilot.web.remote import SIMPLE, phone_status
+    assert "divert" in COMMANDS and SIMPLE["divert"] == ("divert", None)
+    snap = {"session": {"status": "running"}, "state": {"on_ground": False, "alt_msl_ft": 8360.0, "alt_ind_ft": 8800.0}}
+    assert phone_status(snap)["divert_ok"] and phone_status(snap)["alt"] == 8800.0

@@ -31,7 +31,8 @@ PHONE_PRESENT_S = 30.0
 FAST_S, SLOW_S = 1.0, 10.0          # status interval with / without a phone
 RATES = (0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0)
 MANUAL = ("enter", "atc_window", "flaps_up", "flaps_down")
-SIMPLE = {"stop": ("stop", None), "pause": ("pause", None), "resume": ("resume", None)}
+SIMPLE = {"stop": ("stop", None), "pause": ("pause", None), "resume": ("resume", None),
+          "divert": ("divert", None)}
 
 
 def default_path() -> Path:
@@ -112,7 +113,8 @@ def phone_status(snap: dict) -> dict:
         "conn": bool(snap.get("connected")), "status": status[:20], "phase": str(snap.get("phase") or "")[:20],
         "paused": bool(snap.get("paused")), "air": air, "found": bool((snap.get("scan") or {}).get("found")),
         "from": scrub(summary.get("origin"), 8), "to": scrub(summary.get("destination"), 8),
-        "alt": _f(s.get("alt_msl_ft")), "ias": _f(s.get("ias_kt")), "gs": _f(s.get("gs_kt")),
+        "divert_ok": status == "running" and s.get("on_ground") is False,
+        "alt": _f(s.get("alt_ind_ft") or s.get("alt_msl_ft")), "ias": _f(s.get("ias_kt")), "gs": _f(s.get("gs_kt")),
         "vs": _f(s.get("vs_fpm")), "hdg": _f(s.get("heading_true")),
         "lat": _f(s.get("lat")), "lon": _f(s.get("lon")),
         "dist": _f(pg.get("dist_to_go_nm")), "eta": _f(pg.get("eta_wall_s")), "pct": _f(pg.get("overall_pct")),

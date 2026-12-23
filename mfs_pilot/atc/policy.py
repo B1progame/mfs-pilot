@@ -33,6 +33,9 @@ class AtcGoal(str, Enum):
     ACK = "ack"                                 # roger / wilco / readback
     EXIT_RUNWAY = "exit_runway"                 # report runway vacated
     TAXI_TO_PARKING = "taxi_to_parking"
+    NEAREST_AIRPORT = "nearest_airport"          # the next three are only used by a divert
+    CHANGE_DESTINATION = "change_destination"
+    DECLARE_EMERGENCY = "declare_emergency"
 
 
 # goal -> (positive phrases EN+DE, negative phrases that disqualify an option)
@@ -111,6 +114,18 @@ KEYWORDS: dict = {
          "request taxi to gate", "rollen zur parkposition", "zur parkposition rollen",
          "rollen zum gate", "parkposition anfordern", "zum vorfeld rollen", "request taxi to apron"],
         ["cancel", "stornieren"]),
+    AtcGoal.NEAREST_AIRPORT: (
+        ["nearest airport", "nearest airports", "request nearest airport", "nachster flughafen",
+         "nachstgelegener flughafen", "nachstgelegenen flughafen", "flughafen in der nahe"],
+        []),
+    AtcGoal.CHANGE_DESTINATION: (
+        ["change destination", "change destination airport", "request new destination", "divert to",
+         "request diversion", "ziel andern", "zielflughafen andern", "ausweichflughafen"],
+        ["cancel", "stornieren"]),
+    AtcGoal.DECLARE_EMERGENCY: (
+        ["declare emergency", "declare an emergency", "declaring emergency", "mayday", "notfall erklaren",
+         "notfall melden", "luftnotlage erklaren", "luftnotlage melden"],
+        ["cancel", "aufheben", "beenden"]),
 }
 
 # when a goal is not directly available, these may be taken instead (in order)

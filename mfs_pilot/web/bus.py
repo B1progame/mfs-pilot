@@ -17,7 +17,7 @@ from dataclasses import fields, is_dataclass
 from typing import Any, Callable, Optional
 
 COMMANDS = ("pause", "resume", "stop", "kill", "skip_to_phase", "set_sim_rate_max",
-            "start_flight", "set_sim_rate", "rate_mode", "ack_alarm", "rescan")
+            "start_flight", "set_sim_rate", "rate_mode", "ack_alarm", "rescan", "divert")
 RATE_MIN, RATE_MAX = 0.25, 128.0
 MANUAL_ACTIONS = ("flaps_up", "flaps_down")   # sim actions, run on the thread that owns the sim
 MANUAL_TTL_S = 3.0

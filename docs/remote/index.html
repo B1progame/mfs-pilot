@@ -2,75 +2,166 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src wss://broker.emqx.io:8084; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src wss://broker.emqx.io:8084; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="MFS Pilot">
 <title>MFS Pilot - Handy-Steuerung</title>
-<link rel="stylesheet" href="../style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="remote.css">
 </head>
 <body>
 <header>
  <svg class="logo" viewBox="4 4 56 56" aria-hidden="true"><path class="trail" d="M9 55 Q13 41 26 37.5"/><path class="plane" d="M48.8 15.2 L48.2 19.3 L41.4 26.7 L45.1 43.1 L42.4 45.8 L35.3 32.7 L29.6 37.7 L30 44.1 L28.3 45.8 L24.7 39.3 L18.2 35.7 L19.9 34 L26.3 34.4 L31.3 28.7 L18.2 21.6 L20.9 18.9 L37.3 22.6 L44.7 15.8Z"/></svg>
  <h1>MFS Pilot</h1>
+ <p id="state" class="chip" role="status" hidden><i aria-hidden="true"></i><span id="stateT"></span></p>
  <button id="lang" type="button">DE / EN</button>
 </header>
+
 <main>
- <section id="pair" class="card">
+ <section id="pair">
   <h2 data-t="pairT"></h2>
-  <p data-t="pairP"></p>
-  <form id="pairForm">
+  <p class="lead" data-t="pairP"></p>
+  <ol class="steps">
+   <li data-t="step1"></li>
+   <li data-t="step2"></li>
+   <li data-t="step3"></li>
+  </ol>
+  <form id="pairForm" class="card">
    <label for="key" data-t="keyL"></label>
-   <textarea id="key" rows="3" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+   <textarea id="key" rows="3" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="pairErr"></textarea>
    <label class="check"><input type="checkbox" id="remember"><span data-t="remember"></span></label>
    <p id="pairErr" class="err" role="alert"></p>
    <button class="btn pri wide" type="submit" data-t="connect"></button>
   </form>
+  <p class="fine" data-t="privacy"></p>
  </section>
 
- <div id="dash" hidden>
-  <p id="state" class="pill" role="status"></p>
-  <section class="card">
-   <div class="route"><span id="from">----</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M14 7l5 5-5 5"/></svg><span id="to">----</span></div>
-   <div class="sub"><span id="stat">-</span><span id="phase">-</span></div>
-   <progress id="pct" max="100" value="0"></progress>
-   <div class="tiles">
-    <div><label data-t="alt"></label><b id="alt">-</b></div>
-    <div><label data-t="ias"></label><b id="ias">-</b></div>
-    <div><label data-t="vs"></label><b id="vs">-</b></div>
-    <div><label data-t="hdg"></label><b id="hdg">-</b></div>
-    <div><label data-t="gs"></label><b id="gs">-</b></div>
-    <div><label data-t="dist"></label><b id="dist">-</b></div>
-   </div>
-   <dl><dt data-t="eta"></dt><dd id="eta">-</dd><dt data-t="pos"></dt><dd id="pos">-</dd></dl>
-  </section>
-  <div class="actions">
-   <button class="btn pri" id="bGo" data-cmd="go" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><span id="goT"></span></button>
-   <button class="btn" id="bPause" data-cmd="pause" type="button" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13M15.5 5.5v13"/></svg><span id="pauseT"></span></button>
-   <button class="btn danger" id="bStop" data-cmd="stop" type="button" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/></svg><span data-t="stop"></span></button>
+ <div id="dash" data-view="flight" hidden>
+  <div class="col a">
+   <section class="card hero" data-pane="flight">
+    <div class="route">
+     <b id="from">----</b>
+     <svg id="map" viewBox="0 0 200 56" aria-hidden="true">
+      <path id="arc" class="track" d="M8 46 Q100 -14 192 46"/>
+      <path id="flown" class="flown" d="M8 46 Q100 -14 192 46" pathLength="100" stroke-dasharray="0 100"/>
+      <circle cx="8" cy="46" r="3.5"/><circle cx="192" cy="46" r="3.5"/>
+      <path id="ship" class="ship" d="M9 0 L-5 -6.5 L-2 0 L-5 6.5Z"/>
+     </svg>
+     <b id="to">----</b>
+    </div>
+    <p class="phase" id="phase">-</p>
+    <p class="status" id="stat">-</p>
+    <progress id="pct" max="100" value="0"></progress>
+    <dl class="facts">
+     <div><dt data-t="eta"></dt><dd id="eta">-</dd></div>
+     <div><dt data-t="dist"></dt><dd id="dist">-</dd></div>
+     <div><dt data-t="done_pct"></dt><dd id="pctT">-</dd></div>
+    </dl>
+    <p class="fresh" id="fresh"></p>
+   </section>
+   <section class="card ai" data-pane="flight">
+    <h2 data-t="now"></h2>
+    <p id="now" class="big">-</p>
+    <h3 data-t="why"></h3>
+    <p id="why" class="dim">-</p>
+   </section>
+   <section class="card alarmsCard" data-pane="alarms">
+    <h2 data-t="alarms"></h2>
+    <ul id="alarms"></ul>
+   </section>
   </div>
-  <section class="card"><h2 data-t="now"></h2><p id="now" class="big">-</p><h3 data-t="why"></h3><p id="why">-</p></section>
-  <section class="card"><h2 data-t="alarms"></h2><ul id="alarms"></ul></section>
-  <section class="card"><h2><span data-t="rate"></span><b id="rateNow"></b></h2>
-   <div class="grid" id="rates">
-    <button class="btn" data-cmd="r" data-r="auto" type="button">Auto</button><button class="btn" data-cmd="r" data-r="1" type="button">1x</button><button class="btn" data-cmd="r" data-r="2" type="button">2x</button>
-    <button class="btn" data-cmd="r" data-r="4" type="button">4x</button><button class="btn" data-cmd="r" data-r="8" type="button">8x</button><button class="btn" data-cmd="r" data-r="16" type="button">16x</button>
+
+  <div class="col b">
+   <section class="card inst" data-pane="flight">
+    <h2 data-t="instruments"></h2>
+    <div class="gauges">
+     <div class="gauge"><span data-t="ias"></span><b id="ias">-</b><svg class="tape" id="tapeIas" viewBox="0 0 120 92" aria-hidden="true"></svg></div>
+     <div class="gauge"><span data-t="alt"></span><b id="alt">-</b><svg class="tape" id="tapeAlt" viewBox="0 0 120 92" aria-hidden="true"></svg></div>
+     <div class="gauge"><span data-t="vs"></span><b id="vs">-</b>
+      <svg viewBox="0 0 120 92" aria-hidden="true">
+       <path class="track" d="M16 66 A44 44 0 0 1 104 66"/>
+       <path class="tick" d="M60 22v7M16 66h7M97 66h7M29 35l5 5M91 35l-5 5"/>
+       <path id="needle" class="needle" d="M60 66V30"/><circle cx="60" cy="66" r="4"/>
+       <text x="16" y="84">-2000</text><text x="104" y="84">+2000</text>
+      </svg></div>
+     <div class="gauge"><span data-t="hdg"></span><b id="hdg">-</b>
+      <svg viewBox="0 0 120 92" aria-hidden="true">
+       <circle class="track" cx="60" cy="48" r="37"/>
+       <g id="rose">
+        <path class="tick" d="M60 11v6M97 48h-6M60 85v-6M23 48h6M86.2 21.8l-3 3M86.2 74.2l-3-3M33.8 74.2l3-3M33.8 21.8l3 3"/>
+        <text id="cN" x="60" y="29">N</text><text id="cE" x="80" y="52">O</text><text id="cS" x="60" y="74">S</text><text id="cW" x="40" y="52">W</text>
+       </g>
+       <path class="ship" d="M60 35 L68 58 L60 53 L52 58Z"/>
+       <path class="lubber" d="M55 3h10l-5 8z"/>
+      </svg></div>
+    </div>
+    <dl class="facts">
+     <div><dt data-t="gs"></dt><dd id="gs">-</dd></div>
+     <div class="grow"><dt data-t="pos"></dt><dd id="pos">-</dd></div>
+    </dl>
+   </section>
+  </div>
+
+  <div class="col c">
+   <div class="controls" data-pane="control">
+    <section class="card">
+     <h2><span data-t="rate"></span><b id="rateNow"></b></h2>
+     <div class="grid three" id="rates">
+      <button class="btn" data-cmd="r" data-r="auto" type="button">Auto</button><button class="btn" data-cmd="r" data-r="1" type="button">1x</button><button class="btn" data-cmd="r" data-r="2" type="button">2x</button>
+      <button class="btn" data-cmd="r" data-r="4" type="button">4x</button><button class="btn" data-cmd="r" data-r="8" type="button">8x</button><button class="btn" data-cmd="r" data-r="16" type="button">16x</button>
+     </div>
+    </section>
+    <section class="card">
+     <h2 data-t="manual"></h2>
+     <div class="grid two">
+      <button class="btn" data-cmd="m" data-manual="enter" data-t="enter" type="button"></button><button class="btn" data-cmd="m" data-manual="atc_window" data-t="atc_window" type="button"></button>
+      <button class="btn" data-cmd="m" data-manual="flaps_up" data-t="flaps_up" type="button"></button><button class="btn" data-cmd="m" data-manual="flaps_down" data-t="flaps_down" type="button"></button>
+     </div>
+    </section>
+    <section class="card emergency" id="divertCard" hidden>
+     <h2 data-t="emergency"></h2>
+     <p class="dim" data-t="divertHint"></p>
+     <button class="btn danger wide" id="bDivert" data-cmd="divert" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 21 19.5H3Z"/><path d="M12 10v4.2M12 17v.1"/></svg><span data-t="divert"></span></button>
+    </section>
+    <button class="link" id="forget" type="button" data-t="forget"></button>
    </div>
-  </section>
-  <section class="card"><h2 data-t="manual"></h2>
-   <div class="grid two">
-    <button class="btn" data-cmd="m" data-manual="enter" data-t="enter" type="button"></button><button class="btn" data-cmd="m" data-manual="atc_window" data-t="atc_window" type="button"></button>
-    <button class="btn" data-cmd="m" data-manual="flaps_up" data-t="flaps_up" type="button"></button><button class="btn" data-cmd="m" data-manual="flaps_down" data-t="flaps_down" type="button"></button>
-   </div>
-  </section>
-  <button class="link" id="forget" type="button" data-t="forget"></button>
+  </div>
  </div>
 </main>
+
+<div id="bar" hidden>
+ <div class="actions">
+  <button class="btn pri" id="bGo" data-cmd="go" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><span id="goT"></span></button>
+  <button class="btn" id="bPause" data-cmd="pause" type="button" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path id="pauseI" d="M8.5 5.5v13M15.5 5.5v13"/></svg><span id="pauseT"></span></button>
+  <button class="btn danger" id="bStop" data-cmd="stop" type="button" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/></svg><span data-t="stop"></span></button>
+ </div>
+ <nav id="tabs">
+  <button type="button" data-tab="flight" aria-current="page"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5 3.5 10.6l6.7 2.9 2.9 6.9z"/></svg><span data-t="tabFlight"></span></button>
+  <button type="button" data-tab="control"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span data-t="tabControl"></span></button>
+  <button type="button" data-tab="alarms"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15ZM10 20.5h4"/></svg><span data-t="alarms"></span><b id="badge" hidden></b></button>
+ </nav>
+</div>
+
+<button id="toast" type="button" hidden></button>
 <p id="note" role="status"></p>
-<dialog id="ask"><p id="askQ"></p><div class="grid two"><button class="btn" id="askNo" type="button" data-t="cancel"></button><button class="btn pri" id="askYes" type="button" data-t="yes"></button></div></dialog>
+<dialog id="ask" aria-labelledby="askQ">
+ <p id="askQ"></p>
+ <p id="askMore" class="dim" hidden></p>
+ <label class="check" id="askSureRow" hidden><input type="checkbox" id="askSure"><span data-t="sure"></span></label>
+ <div class="grid two"><button class="btn" id="askNo" type="button" data-t="cancel"></button><button class="btn pri" id="askYes" data-cmd="ask" type="button"></button></div>
+</dialog>
 <noscript><p>JavaScript</p></noscript>
 <script src="crypto.js"></script>
 <script src="mqtt.js"></script>
+<script src="demo.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
