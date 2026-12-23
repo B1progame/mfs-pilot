@@ -198,7 +198,8 @@ class Approach:
         if strict:
             if a.retractable_gear and not st.gear_down:
                 return "gear not down"
-            if st.flaps < a.flaps_landing - 0.12:
+            # a light aircraft lands fine with less flap: never go around (into terrain) just for that
+            if a.retractable_gear and st.flaps < a.flaps_landing / 2:
                 return "flaps not set"
         return None
 

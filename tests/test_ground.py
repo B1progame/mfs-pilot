@@ -17,6 +17,14 @@ def test_straight_taxi_may_run_up_to_4x_everything_else_on_the_ground_1x():
     assert p.safety_cap(st, Phase.TAKEOFF, taxi_fast=True, **kw)[0] == 1.0
 
 
+def test_descent_on_autopilot_may_run_4x():
+    p, st = RatePolicy(max_rate=16.0, min_dwell_s=0.0), _state()
+    st.on_ground, st.alt_agl_ft, st.vs_fpm = False, 4000.0, -1200.0
+    assert p.target(st, Phase.DESCENT, ap_engaged=True, hand_fly=False) == 4.0
+    assert p.target(st, Phase.DESCENT, ap_engaged=False, hand_fly=True) == 1.0
+    assert p.safety_cap(st, Phase.DESCENT, ap_engaged=True, hand_fly=False, time_to_final_s=40.0)[0] == 1.0
+
+
 def test_frozen_telemetry_stops_the_commands():
     sim, ac, plan, dg, ag = build_demo("c172", seed=1)
     pilot = Pilot(sim, ac, plan, taxi_graph=dg, arr_graph=ag)

@@ -15,3 +15,5 @@ profiles/airports/
 HANDOFF.md
 RESHADE-UND-ADDONS.md
 assets/icon-old.png
+
+rust/core/target/

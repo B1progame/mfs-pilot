@@ -39,6 +39,7 @@ from .mind import Mind
 from .nav.taxi_graph import fillet_latlon, norm_name
 from .profile import _AUTO_SHUTDOWN, _AUTO_START
 from .safety import SafetyMonitor
+from .terrain import TerrainWatch
 from .types import Aircraft, Controls, Phase, Plan, Runway, State, Waypoint
 
 log = logging.getLogger("mfs_pilot.pilot")
@@ -114,7 +115,7 @@ class RatePolicy:
             if phase == Phase.CLIMB:
                 lim(4.0 if ap_engaged else 1.0, "climb" if ap_engaged else "hand-flown")
             elif phase == Phase.DESCENT:
-                lim(2.0 if ap_engaged else 1.0, "descent" if ap_engaged else "hand-flown")
+                lim(4.0 if ap_engaged else 1.0, "descent" if ap_engaged else "hand-flown")
             elif phase == Phase.CRUISE and not ap_engaged:
                 lim(min(self.hand_fly_max, 2.0) if hand_fly else 1.0, "hand-flown")
             # the autopilot's small course corrections (bank up to 15 deg) are not a reason to slow down
@@ -152,14 +153,15 @@ class RatePolicy:
                urgent: bool = False) -> float:
         want = 1.0
         bank_lim, yaw_lim = (15.0, 3.0) if ap_engaged else (5.0, self.max_turn_rate_dps)
-        ok = (phase == Phase.CRUISE and not urgent and not st.on_ground
+        sinking = phase == Phase.DESCENT and ap_engaged
+        ok = ((phase == Phase.CRUISE or sinking) and not urgent and not st.on_ground
               and st.alt_agl_ft >= self.low_agl_ft and abs(st.bank_deg) < bank_lim
-              and abs(st.vs_fpm) < 1000.0 and not turn_pending
+              and abs(st.vs_fpm) < (1800.0 if sinking else 1000.0) and not turn_pending
               and abs(st.r_rate) < yaw_lim)
         if ok and hand_fly and not ap_engaged:
             cap = min(self.max_rate, self.hand_fly_max)
         elif ok and ap_engaged:
-            cap = self.max_rate
+            cap = min(self.max_rate, 4.0) if sinking else self.max_rate
         elif phase == Phase.CRUISE and ap_engaged and not urgent and st.alt_agl_ft >= 1500.0:
             cap = self.cruise_min_rate
         else:
@@ -488,6 +490,8 @@ class Pilot:
         self.prompts, self._takeoff_wait = prompts, 0.0
         self._axes: dict = {}
         self._breakaway_t = 0.0
+        self.terrain = TerrainWatch() if type(self.sim).__name__ == "MsfsSim" else None
+        self._terrain_floor = 0.0
         self._frozen_key, self._frozen_t = None, 0.0
         self._assigned_ft = None
         self.intercom = intercom        # callable: press Enter in the game (welcome / announce)
@@ -902,6 +906,7 @@ class Pilot:
         self._engine_watch(st, dt)
         self._check_emergencies(st)
         self._divert_tick(st)
+        self._terrain_tick(st)
         cmd: Controls = Controls()
         if (self.stop_after == "takeoff" and self.phase in (Phase.TAKEOFF, Phase.CLIMB)
                 and not st.on_ground and st.alt_agl_ft >= 500.0):
@@ -1006,6 +1011,26 @@ class Pilot:
         if self.bus is not None:
             for k in ("emergency", "engine_failure", "safety"):
                 self.bus.clear_alarm(k)
+
+    def _terrain_tick(self, st: State) -> None:
+        ctl = self.ctl
+        if self.terrain is None or self.phase not in (Phase.CLIMB, Phase.CRUISE, Phase.DESCENT) \
+                or not hasattr(ctl, "floor_ft"):
+            return
+        courses = [st.track_true]
+        wps = getattr(ctl, "wps", None)
+        if wps:
+            wp = wps[ctl.idx]
+            want = geo.bearing_deg(st.lat, st.lon, wp.lat, wp.lon)
+            if abs(geo.wrap180(want - st.track_true)) > 10.0:
+                courses.append(want)
+        floor = self.terrain.floor_ft(st.lat, st.lon, st.t, courses)
+        if floor > ctl.floor_ft and floor > st.alt_msl_ft - 200.0:
+            self._event("terrain", safe_ft=floor)
+        ctl.floor_ft = floor
+        if self.terrain.failed and not self._terrain_floor:
+            self._terrain_floor = -1.0
+            self._event("terrain_unknown")
 
     def _frozen(self, st: State, dt: float) -> bool:
         """Position and heading unchanged although the sim reports speed: no live data any more."""
@@ -1286,7 +1311,7 @@ class Pilot:
             urgent = self.engine_out or self.diverting or st.t < self._rate_urgent_until
             if ctx["taxi_fast"] and not urgent:
                 eff = 2.0
-            elif self.phase != Phase.CRUISE or urgent:
+            elif not (self.phase == Phase.CRUISE or (self.phase == Phase.DESCENT and ctx["ap_engaged"])) or urgent:
                 eff = 1.0
                 pol.force_one(st.t)
             else:

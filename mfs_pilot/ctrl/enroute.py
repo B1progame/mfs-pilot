@@ -81,6 +81,8 @@ class Enroute:
         self._hand_sub: Optional[str] = None      # "spd_pitch" | "vs_pitch"
         self._pitch_cmd = 0.0
         self._wca = 0.0
+        self.floor_ft = 0.0                        # terrain: never aim below this far from the arrival
+        self._planned: Optional[tuple] = None
         self._first = True
         self._flaps_cmd: Optional[float] = None
         # autopilot bookkeeping
@@ -104,6 +106,18 @@ class Enroute:
     def _alt(self, st: State) -> float:
         """Cruise altitudes (ATC, flight plan) mean the altimeter; descent is planned in true altitude."""
         return st.alt_ind_ft if self.phase != "descent" and st.alt_ind_ft else st.alt_msl_ft
+
+    def _game_waypoint(self, st: State, togo_m: float) -> Optional[tuple]:
+        """Next waypoint of the flight plan loaded in the sim, if it plausibly leads to our goal."""
+        lat, lon = st.raw.get("gps_wp_lat"), st.raw.get("gps_wp_lon")
+        if not st.raw.get("gps_plan") or not lat or not lon or togo_m <= 6.0 * NM:
+            return None
+        goal = self.wps[-1]
+        near = geo.distance_m(st.lat, st.lon, lat, lon)
+        if not NM < near < 80.0 * NM:
+            return None
+        here = geo.distance_m(st.lat, st.lon, goal.lat, goal.lon)
+        return (lat, lon) if geo.distance_m(lat, lon, goal.lat, goal.lon) < here + 3.0 * NM else None
 
     def _bank_limit(self, st: State) -> float:
         lim = 0.8 * self.ac.max_bank_deg
@@ -187,7 +201,7 @@ class Enroute:
             vs = clamp(need, -cap, 0.0)
             vs = min(vs, -250.0) if alt - target > 250.0 else vs
             capture = 3.0 * (target - alt)
-            vs = max(vs, capture)
+            vs = min(max(vs, capture), climb_vs_for(self.ac))
             over = st.ias_kt - (speed_tgt + 8.0)
             if over > 0.0:
                 vs *= 1.0 - clamp(over / 15.0, 0.0, 1.0)
@@ -222,6 +236,15 @@ class Enroute:
             self.thr.reset()
             self.status["mode"] = self.mode
         tcmd, course, xtk, togo, dwp = self._nav(st)
+        game = self._game_waypoint(st, togo)
+        if game is not None:                       # follow the game's own route (the blue markers)
+            tcmd = geo.bearing_deg(st.lat, st.lon, game[0], game[1])
+        self.status["route"] = "game" if game is not None else "direct"
+        # terrain floor (not in the last miles, where the approach takes over)
+        if self._planned is None:
+            self._planned = (self.cruise_alt, self.end_alt)
+        floor = self.floor_ft if togo > 4.0 * NM else 0.0
+        self.cruise_alt, self.end_alt = max(self._planned[0], floor), max(self._planned[1], floor)
         # wind correction angle (used by the AP heading bug)
         if st.gs_kt > 30.0:
             raw = geo.wrap180(st.heading_true - st.track_true)

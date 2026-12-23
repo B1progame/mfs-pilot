@@ -1897,7 +1897,7 @@ dependencies = [
 
 [[package]]
 name = "mfs-pilot-desktop"
-version = "0.3.0-beta.2"
+version = "0.3.0-beta.3"
 dependencies = [
  "serde_json",
  "tauri",
