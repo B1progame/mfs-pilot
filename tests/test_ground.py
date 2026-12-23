@@ -75,3 +75,23 @@ def test_taxi_goes_to_the_hold_point_at_the_runway_end_not_to_an_intersection():
     g.add_runway("35", 34.6, -111.86, 0.0, 990.0, 19.0)
     g.finalize()
     assert g.route_to_runway(0, "35")[-1] == 3
+
+
+def test_short_before_the_top_of_descent_the_cruise_may_still_run_fast():
+    p, st = RatePolicy(max_rate=16.0, tod_margin_s=30.0, tod_lead_s=10.0, min_dwell_s=0.0), _state()
+    st.on_ground, st.alt_agl_ft = False, 6000.0
+    kw = dict(ap_engaged=True, hand_fly=False)
+    assert p.safety_cap(st, Phase.CRUISE, time_to_tod_s=138.0, **kw)[0] == 8.0
+    assert p.safety_cap(st, Phase.CRUISE, time_to_tod_s=200.0, **kw)[0] == 16.0
+    assert p.safety_cap(st, Phase.CRUISE, time_to_final_s=138.0, **kw)[0] == 4.0
+
+
+def test_at_least_4x_on_the_autopilot_until_the_approach():
+    p, st = RatePolicy(max_rate=16.0, cruise_min_rate=4.0, tod_margin_s=30.0, tod_lead_s=10.0, min_dwell_s=0.0), _state()
+    st.on_ground, st.alt_agl_ft, st.bank_deg = False, 2000.0, 20.0        # low and turning
+    kw = dict(ap_engaged=True, hand_fly=False)
+    for phase in (Phase.CLIMB, Phase.CRUISE, Phase.DESCENT):
+        assert p.target(st, phase, **kw) == 4.0
+        assert p.safety_cap(st, phase, time_to_tod_s=5.0, **kw)[0] >= 4.0
+    assert p.safety_cap(st, Phase.DESCENT, time_to_final_s=20.0, **kw)[0] == 1.0
+    assert p.safety_cap(st, Phase.DESCENT, engine_out=True, **kw)[0] == 1.0

@@ -17,7 +17,7 @@ from typing import Optional
 RUNS_DIR = Path(__file__).resolve().parent.parent / "runs"
 
 _SAMPLE_FIELDS = ("lat", "lon", "alt_msl_ft", "alt_agl_ft", "ias_kt", "gs_kt", "vs_fpm", "pitch_deg",
-                  "bank_deg", "heading_true", "on_ground", "gear_down", "flaps", "throttle",
+                  "bank_deg", "heading_true", "heading_mag", "on_ground", "gear_down", "flaps", "throttle",
                   "engine_running", "fuel_gal", "ap_master", "sim_rate")
 
 

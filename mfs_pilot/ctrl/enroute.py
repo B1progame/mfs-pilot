@@ -110,7 +110,15 @@ class Enroute:
     def _game_waypoint(self, st: State, togo_m: float) -> Optional[tuple]:
         """Next waypoint of the flight plan loaded in the sim, if it plausibly leads to our goal."""
         lat, lon = st.raw.get("gps_wp_lat"), st.raw.get("gps_wp_lon")
-        if not st.raw.get("gps_plan") or not lat or not lon or togo_m <= 6.0 * NM:
+        if not st.raw.get("gps_plan") or not lat or not lon or togo_m <= 25.0 * NM:
+            return None                  # near the destination our own arrival leads, not the game's loops
+        done = getattr(self, "_done_wps", None)
+        if done is None:
+            done = self._done_wps = set()
+        key = (round(lat, 3), round(lon, 3))
+        if geo.distance_m(st.lat, st.lon, lat, lon) <= 1.5 * NM:
+            done.add(key)                # reached: never turn back to it, or the aircraft circles
+        if key in done:
             return None
         goal = self.wps[-1]
         near = geo.distance_m(st.lat, st.lon, lat, lon)

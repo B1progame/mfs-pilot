@@ -216,7 +216,7 @@ class StatusBus:
             "lat": sd.get("lat", 0.0), "lon": sd.get("lon", 0.0),
             "alt": sd.get("alt_msl_ft", 0.0), "agl": sd.get("alt_agl_ft", 0.0),
             "ias": sd.get("ias_kt", 0.0), "gs": sd.get("gs_kt", 0.0),
-            "vs": sd.get("vs_fpm", 0.0), "hdg": sd.get("heading_true", 0.0),
+            "vs": sd.get("vs_fpm", 0.0), "hdg": sd.get("heading_mag", sd.get("heading_true", 0.0)),    # as the cockpit shows it
         }
 
     def push_event(self, level: str, text: str) -> None:
@@ -371,7 +371,7 @@ class StatusBus:
                 raise ValueError(f"sim rate must be in [{RATE_MIN}, {RATE_MAX}]")
         elif name == "rate_mode":
             value = str(value or "").lower()
-            if value not in ("auto", "manual"):
+            if value not in ("auto", "manual", "unlocked"):
                 raise ValueError("rate_mode must be 'auto' or 'manual'")
         elif name == "start_flight":
             value = "force" if value == "force" else None

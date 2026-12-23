@@ -21,3 +21,10 @@ def test_game_route_is_followed_only_if_it_leads_to_the_goal():
     st.raw.update(gps_wp_lat=43.6)                              # behind us, away from the goal
     assert ctl._game_waypoint(st, 100000.0) is None
     assert ac is not None
+    st.raw.update(gps_plan=1, gps_wp_lat=44.2)
+    st.lat, st.lon = 44.19, 6.1                                 # reached that point ...
+    assert ctl._game_waypoint(st, 100000.0) is None
+    st.lat = 44.1                                               # ... and never go back to it
+    assert ctl._game_waypoint(st, 100000.0) is None
+    st.raw.update(gps_wp_lat=44.6)
+    assert ctl._game_waypoint(st, 40000.0) is None              # close to the destination: own arrival

@@ -60,6 +60,7 @@ class RatePolicy:
     cruise_min_rate: float = 1.0         # autopilot cruise: small bumps and turns do not go below this
     low_agl_ft: float = 3000.0
     tod_margin_s: float = 150.0          # wall-equivalent seconds of real time we want before TOD
+    tod_lead_s: Optional[float] = None   # own margin for the top of descent (else tod_margin_s)
     turn_lookahead_s: float = 120.0
     turn_deg: float = 8.0
     max_turn_rate_dps: float = 1.0
@@ -128,15 +129,22 @@ class RatePolicy:
                 lim(1.0, "turbulence")
             if abs(st.vs_fpm) >= 1000.0 and phase == Phase.CRUISE:
                 lim(1.0, "large vertical speed")
-            if (phase in (Phase.CLIMB, Phase.CRUISE) and ap_engaged and cap < self.cruise_min_rate and st.alt_agl_ft >= 1500.0
+            if (phase in (Phase.CLIMB, Phase.CRUISE, Phase.DESCENT) and ap_engaged and cap < self.cruise_min_rate and st.alt_agl_ft >= 1500.0
                     and why in ("turning", "turbulence", "large vertical speed", "low altitude")):
                 cap, why = self.cruise_min_rate, why
             for t, label in ((time_to_tod_s, "top of descent"), (time_to_final_s, "the final approach")):
                 if t is None:
                     continue
-                ok = [r for r in self.ALL_RATES if r >= 1.0 and t >= self.tod_margin_s * r]
-                lim(ok[-1] if ok else 1.0, f"{label} in {max(t, 0.0) / 60.0:.1f} min")
+                margin = self._tod_s() if label == "top of descent" else self.tod_margin_s
+                ok = [r for r in self.ALL_RATES if r >= 1.0 and t >= margin * r]
+                best = ok[-1] if ok else 1.0
+                if label == "top of descent" and ap_engaged:      # the descent itself runs fast as well
+                    best = max(best, self.cruise_min_rate)
+                lim(best, f"{label} in {max(t, 0.0) / 60.0:.1f} min")
         return cap, why
+
+    def _tod_s(self) -> float:
+        return self.tod_margin_s if self.tod_lead_s is None else self.tod_lead_s
 
     def lead_warning(self, rate: float, time_to_tod_s: Optional[float],
                      time_to_final_s: Optional[float]) -> str:
@@ -169,9 +177,13 @@ class RatePolicy:
         for r in self.RATES:
             if r > cap:
                 break
-            if time_to_tod_s is not None and time_to_tod_s < self.tod_margin_s * r:
+            if time_to_tod_s is not None and time_to_tod_s < self._tod_s() * r:
                 break
             want = r
+        # never below the minimum on the autopilot until the approach (the safety cap handles that part)
+        if (ap_engaged and not urgent and not st.on_ground and st.alt_agl_ft >= 1500.0
+                and phase in (Phase.CLIMB, Phase.CRUISE, Phase.DESCENT)):
+            want = max(want, min(self.cruise_min_rate, self.max_rate))
         if want > self._current:       # increase: only after dwell
             if st.t - self._last_change < self.min_dwell_s:
                 return self._current

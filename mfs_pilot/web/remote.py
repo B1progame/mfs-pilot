@@ -145,7 +145,7 @@ def phone_status(snap: dict) -> dict:
         "from": scrub(summary.get("origin"), 8), "to": scrub(summary.get("destination"), 8),
         "divert_ok": status == "running" and s.get("on_ground") is False,
         "alt": _f(s.get("alt_ind_ft") or s.get("alt_msl_ft")), "ias": _f(s.get("ias_kt")), "gs": _f(s.get("gs_kt")),
-        "vs": _f(s.get("vs_fpm")), "hdg": _f(s.get("heading_true")),
+        "vs": _f(s.get("vs_fpm")), "hdg": _f(s.get("heading_mag", s.get("heading_true"))),
         "lat": _f(s.get("lat")), "lon": _f(s.get("lon")),
         "dist": _f(pg.get("dist_to_go_nm")), "eta": _f(pg.get("eta_wall_s")), "pct": _f(pg.get("overall_pct")),
         "rate": _f(s.get("sim_rate") or rate.get("actual") or 1.0),
