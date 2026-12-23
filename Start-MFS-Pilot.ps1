@@ -1,4 +1,4 @@
-param([switch]$CheckOnly, [switch]$NoElevate)
+param([switch]$CheckOnly, [switch]$Elevate, [switch]$NoElevate)
 # Guided launcher for MFS-Pilot: finds Python, prepares .venv, installs packages once, runs the wizard.
 $ErrorActionPreference = 'Continue'
 Set-Location -Path $PSScriptRoot
@@ -8,18 +8,16 @@ function Say($m, $c = 'Cyan') { Write-Host $m -ForegroundColor $c }
 
 Say '=== MFS-Pilot Start ===' 'Green'
 
-# 0) Administrator-Rechte: MSFS nimmt SimConnect-Verbindungen nur von Programmen mit denselben Rechten an.
+# 0) Keine Administrator-Rechte noetig. Nur wenn MSFS selbst als Administrator laeuft: mit -Elevate starten.
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $isAdmin -and -not $NoElevate) {
-    Say 'Der Pilot braucht Administrator-Rechte, damit MSFS ihn per SimConnect akzeptiert.' 'Yellow'
-    Say 'Gleich erscheint eine Windows-Abfrage (UAC). Bitte auf "Ja" klicken. Das Fenster oeffnet sich neu.' 'Yellow'
-    $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-File', ('"' + $PSCommandPath + '"'), '-NoElevate')
+if ($Elevate -and -not $isAdmin) {
+    $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-File', ('"' + $PSCommandPath + '"'))
     if ($CheckOnly) { $a += '-CheckOnly' }
     try {
         Start-Process -FilePath 'powershell.exe' -ArgumentList $a -Verb RunAs -WorkingDirectory $PSScriptRoot
         exit 0
     } catch {
-        Say 'Administrator-Rechte wurden nicht erteilt. Es geht trotzdem weiter, aber die Verbindung zu MSFS klappt nur, wenn MSFS auch ohne Administrator laeuft.' 'Yellow'
+        Say 'Administrator-Rechte wurden nicht erteilt. Es geht ohne weiter.' 'Yellow'
     }
 }
 
@@ -72,7 +70,7 @@ if ($msfs) {
     $msfsAdmin = $false
     try { $null = $msfs.MainModule } catch { $msfsAdmin = $true }
     if ($msfsAdmin -and -not $me) {
-        Say 'WARNUNG: MSFS laeuft als Administrator, dieses Fenster nicht. Start-MFS-Pilot.cmd erneut starten und die Windows-Abfrage mit "Ja" bestaetigen.' 'Yellow'
+        Say 'WARNUNG: MSFS laeuft als Administrator, dieses Fenster nicht. MSFS normal starten (oder Start-MFS-Pilot.cmd -Elevate).' 'Yellow'
     } elseif ($me -and -not $msfsAdmin) {
         Say 'Hinweis: Dieses Fenster hat Administrator-Rechte, MSFS nicht. Falls die Verbindung scheitert, MSFS ebenfalls als Administrator starten (Rechtsklick auf MSFS > Als Administrator ausfuehren).' 'Yellow'
     }

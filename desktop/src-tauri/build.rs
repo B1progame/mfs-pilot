@@ -1,6 +1,5 @@
-// Release builds embed a manifest with requireAdministrator: MSFS SimConnect only connects
-// when this process is elevated, and the Python backend inherits the elevation.
-// Debug builds (cargo run / cargo check) stay unelevated. Opt out: set MFS_NO_ADMIN_MANIFEST=1.
+// The app runs as the normal user (Tauri's default asInvoker manifest): SimConnect works without
+// elevation when MSFS itself is not elevated. Set MFS_ADMIN_MANIFEST=1 for a build that always elevates.
 const ADMIN_MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <dependency>
@@ -21,11 +20,9 @@ const ADMIN_MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone=
 "#;
 
 fn main() {
-    println!("cargo:rerun-if-env-changed=MFS_NO_ADMIN_MANIFEST");
-    let release = std::env::var("PROFILE").as_deref() == Ok("release");
-    let optout = std::env::var("MFS_NO_ADMIN_MANIFEST").is_ok();
+    println!("cargo:rerun-if-env-changed=MFS_ADMIN_MANIFEST");
     let mut attrs = tauri_build::Attributes::new();
-    if release && !optout {
+    if std::env::var("MFS_ADMIN_MANIFEST").is_ok() {
         attrs = attrs.windows_attributes(tauri_build::WindowsAttributes::new().app_manifest(ADMIN_MANIFEST));
     }
     tauri_build::try_build(attrs).expect("tauri build failed");

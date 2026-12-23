@@ -1,107 +1,110 @@
-# mfs-pilot
+<p align="center">
+  <img src="docs/images/hero.jpg" alt="MFS Pilot: cockpit view on the PC and remote control on the phone" width="100%">
+</p>
 
-## One-click start
-Double-click `Start-MFS-Pilot.cmd`. It finds Python 3.11+, creates `.venv`, installs the packages once,
-then runs a German step-by-step wizard (`python -m mfs_pilot.guided`): environment checks, offline
-selftest + demo flight, MSFS checklist, profile, ground calibration, then a flight menu (engine start,
-taxi, short flight, career dry-run / 1 job / loop). Progress is saved in `runs/guided_state.json`.
-After each flight it shows the newest flight note, asks "gut/schlecht" and, if bad, builds a support
-pack in `runs/support/<timestamp>/` (+ `.zip`) to send to the AI. `Start-MFS-Pilot.ps1 -CheckOnly`
-runs only the environment checks. Ctrl+C is always safe; in-game kill switch is F12.
+<p align="center">
+  <a href="https://github.com/B1progame/mfs-pilot/releases"><b>Download (beta)</b></a> &nbsp;·&nbsp;
+  <a href="https://b1progame.github.io/mfs-pilot/remote/">Phone control</a> &nbsp;·&nbsp;
+  <a href="ROADMAP.md">Roadmap</a> &nbsp;·&nbsp;
+  <a href="README.de.md">Deutsch</a>
+</p>
 
-## Passenger mode (default): `python -m mfs_pilot.cli`
-You only sit and watch. 1) Start MSFS and, in the game, pick your flight (for example the Career job) and load into it.
-2) Run `python -m mfs_pilot.cli` (same as `... cli auto`, add `--open` to open the page) and open http://127.0.0.1:8791 on the
-second monitor. The page waits for MSFS, connects, scans the loaded flight (aircraft, route A to B, runways, weather, fuel)
-and shows the result. 3) Press START. From there everything is automatic: checks, engine, radio, taxi, takeoff, flight,
-landing, taxi in, shutdown; progress bars show every step, then "Flight complete" with the landing grade. Load the next flight
-in the game and press START again. If nothing is found the page says "No flight plan found, load a flight in the game".
-Live sim rate on the page: 0.25x to 16x, Auto or Manual. In Manual the pilot keeps your rate but lowers it by itself (with a
-banner and optional sound) before top of descent, approach, landing, turns, ATC, go-around; an engine failure at a high rate
-pauses the sim and waits for Resume. Options: `--start-now`, `--once`, `--plan file.json`, `--max-rate N`, `--port N`.
+---
 
-Hands-off autopilot for Microsoft Flight Simulator 2024: engine start, ATC menu, taxi, takeoff,
-climb/cruise/descent, approach, landing, taxi-in, shutdown, plus a career-contract farming loop.
-Profile-driven (any aircraft): it uses the aircraft's own autopilot when SimConnect says it has one,
-otherwise it hand-flies; unknown aircraft get a profile derived from SimVars (`profiles/auto/`).
+MFS Pilot is an autopilot for **Microsoft Flight Simulator 2024**. You pick a flight in the game and press START.
+The pilot then tries to do the rest: engine start, radio, taxi, takeoff, cruise, approach, landing, taxi in and shutdown.
+You watch, and you can take over at any time.
 
-## What works (verified offline on `FakeSim` only)
-- Complete flights for the c172, turboprop and jet presets (wind, turbulence, seeds, with and without
-  taxi graph, without autopilot): engine start -> taxi -> takeoff -> cruise -> approach -> landing ->
-  taxi-in -> shutdown. Go-around loop with re-pattern, safety watchdog, sim-rate policy, JSONL logbook.
-- Career loop logic (contract -> planner -> wait in flight -> pilot -> results -> sync check) with a
-  scripted UI in tests: two flights, error recovery, stop file, kill switch, sync check.
-- Engine failure: flagged, AP dropped, aligned power-off glide to the nearest runway, hand-over to the
-  landing controller. The dead-stick flare is not validated (crashes in FakeSim).
+> **Beta.** Only the Cessna 172 G1000 has been tried in the real game, and a complete flight from gate to gate
+> is not yet verified there. Much of the behaviour has been tested only in a built-in simulator. Keep a hand on the controls.
 
-## What is unverified (needs MSFS)
-Everything that touches the real game: SimConnect adapter details, aircraft start sequences
-(`ENGINE_AUTO_START` default), control polarity/gains on real aircraft, ATC menu OCR and key binding,
-career UI anchors/labels (EN+DE are guesses), results/balance OCR, facility reader (needs the MSFS SDK
-`SimConnect.dll`), GPS flight-plan SimVar fallback, user-takeover detection.
+## Screenshots
 
-## Run
-```
-pip install -e .[dev]               # numpy, SimConnect, mss, pywin32 (+ [ocr] for RapidOCR)
-mfs-pilot selftest                  # offline checks
-mfs-pilot demo --aircraft jet --wind 12 --seed 3     # c172 | turboprop | jet | c172_noap
-mfs-pilot demo --no-graph --no-ap                    # straight-line taxi fallback / hand-flying
-mfs-pilot profile                   # derive + print profile of the running aircraft
-mfs-pilot calibrate --on-ground-confirmed            # control polarity check (parked, brake on!)
-mfs-pilot calibrate --atc-region                     # learn where the ATC menu draws
-mfs-pilot live --plan examples/plan_runways.json     # one flight from the current position
-mfs-pilot live --atc --max-rate 1                    # use the ATC menu, no time acceleration
-mfs-pilot career --max-flights 1 --debug-dir runs/ui # first career test: watch it
-mfs-pilot career                                     # forever (create file STOP to end after this flight)
+All screenshots show the built-in demo with made-up flight data.
+
+![Cockpit: primary display, moving map, AI reasoning and sim rate](docs/images/cockpit.jpg)
+*Cockpit: instruments, moving map, what the pilot is doing and why.*
+
+| ![Home page with the current flight and recent flights](docs/images/home.jpg) | ![Aircraft page with profile and live values](docs/images/aircraft.jpg) |
+|:---:|:---:|
+| Home: current flight and history | Aircraft: profile and live values |
+
+![Remote control on phone and iPad](docs/images/remote.jpg)
+*Remote control on a phone and an iPad.*
+
+## Features
+
+- **One button.** Reads the loaded flight (route, runways, weather, fuel) and starts.
+- **Take over in the air.** Hand a running flight to the pilot.
+- **Explains itself.** Current action, reason, next steps, checks and a decision log.
+- **Sim rate** from 0.25x to 16x, automatic or manual. The pilot lowers it before demanding phases.
+- **Emergency landing** to the nearest suitable airport (not yet verified in the game).
+- **Phone and tablet remote**, off until you switch it on.
+- **Aircraft profiles**, with basic profiles derived for unknown aircraft (untested).
+- **Desktop interface** in German and English, plus a flight note after every flight.
+
+## Requirements
+
+- Windows 11
+- Microsoft Flight Simulator 2024, in windowed or borderless mode
+
+## Install
+
+1. Open [Releases](https://github.com/B1progame/mfs-pilot/releases) and download **MFS-Pilot-Setup-…-beta.exe** (beta). The installer is not code-signed, so Windows SmartScreen may warn: choose "More info", then "Run anyway". No administrator rights are needed, and the app updates itself.
+2. Run the setup and follow the steps.
+3. If the app reports that SimConnect is missing, install the MSFS 2024 SDK from the simulator's developer mode.
+
+Beta releases are marked as pre-release, so look at the full release list rather than "latest".
+
+## Quick start
+
+1. Start MSFS 2024 and load a flight **with a flight plan**. For a first try: Cessna 172 G1000, Free Flight,
+   an easy flat airport, good weather.
+2. Press **B** in the game to set the altimeter.
+3. Start MFS Pilot and wait for "Connected".
+4. Set the sim rate to 1x, press **START** and watch.
+
+## Safety and limits
+
+- **Stop at any time:** `Ctrl+Alt+K`, `F12` or the red button in the app.
+- The pilot has no model of terrain or other traffic. Avoid mountain routes.
+- Radio (ATC window) handling and the Enter confirmation are unreliable; be ready to press them yourself.
+- In Career mode, an aborted flight or a diversion can cost you the contract.
+- For simulation only. Never use it for real aviation.
+
+## Phone control
+
+Turn it on in the desktop app (gear icon, phone control), then open
+**https://b1progame.github.io/mfs-pilot/remote/** on your phone and enter the key shown on the PC.
+
+Messages are encrypted with AES-256 and relayed through a public MQTT broker, which can still see your IP address
+and message timing. Anyone with the key can control your flight and see its position. Do not rely on the phone
+as your only way to stop. Details: [docs/HANDY.md](docs/HANDY.md) (German).
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [ROADMAP.md](ROADMAP.md) | What comes next |
+| [ANLEITUNG.md](ANLEITUNG.md) | Step-by-step guide (German) |
+| [GUIDE.md](GUIDE.md) | Full manual |
+| [TEST_GUIDE.md](TEST_GUIDE.md) | Staged first tests |
+| [docs/FLUGZEUGE.md](docs/FLUGZEUGE.md) | Aircraft (German) |
+| [docs/HANDY.md](docs/HANDY.md) | Phone control and security (German) |
+
+## Development
+
+Python 3.11 or newer.
+
+```bash
+pip install -e .[dev]
+mfs-pilot selftest            # offline checks
+mfs-pilot demo --open         # full demo flight, no simulator needed
 python -m pytest tests -q
 ```
-Plans: `examples/plan_runways.json` (explicit runway data) or `examples/plan_icao_only.json` (runways from
-`profiles/airports/<ICAO>.json`, written by `nav.facility.get_graph`). Without `--plan`, the loaded GPS
-flight plan SimVars are used with a SYNTHETIC destination runway (rough; prefer real runway data).
-Logs: `runs/*.jsonl`; `from mfs_pilot.logbook import summarize` prints grade/anomalies.
 
-## Dashboard
-`demo`, `live` and `career` start a local web dashboard (default on; `--no-ui` to disable,
-`--port 8791`, `--open` opens the browser). `mfs-pilot demo --realtime 20` shows the whole flight live
-(factor vs real time; 20 is the default with the UI, 1 = real time, 0 = max speed). `mfs-pilot ui-demo`
-feeds the dashboard a synthetic flight. Dashboard commands map to: pause/resume (freeze commanding and
-timers), stop (abort), kill (stop commanding, controls released), set_sim_rate_max, skip_to_phase
-(ground phases only). Career stats (credits, income/h, flights, last grade, job, next action) and setup
-info (connection, aircraft, profile, capabilities, calibration checklist) are published too.
+The desktop shell (Tauri) lives in [`desktop/`](desktop/README.md).
 
-## Safety
-- Keep a hand on the sim. The pilot has no model of terrain, traffic or weather beyond AGL/attitude checks.
-- F12 is the kill switch for every keyboard/mouse action sent through `ui.input.InputController`
-  (career loop and ATC). It does NOT stop SimConnect control writes: to take over in flight just grab
-  the controls and run with `--takeover yield` (needs YOKE SimVars), or press Ctrl+C in the console.
-- Live default sim rate is 1x; `--max-rate 4` only applies in straight AP cruise (never in hand-fly turns,
-  below 3000 ft AGL, in approach, or near top of descent).
-- `SafetyMonitor` always runs: overspeed, stall margin (lowers nose + power), bank/pitch limits, terrain
-  while descending, gear/flap sanity; it can demand a go-around (max 2, then `divert_hook`, hard limit 6).
+---
 
-## First live flight checklist
-1. `mfs-pilot profile`: check name/speeds for the loaded aircraft (edit `profiles/auto/*.json`; add
-   `start_sequence` for aircraft where `ENGINE_AUTO_START` does not work, `start_verify_s`).
-2. Parked: `mfs-pilot calibrate --on-ground-confirmed` and confirm elevator/aileron/rudder visually.
-3. Taxi test: free flight, runway hold, `live` with a plan; watch the nosewheel steering sign.
-4. Check `runs/live_*.jsonl` after each flight (`summarize`) before trusting takeoff/landing.
-5. ATC: set the ATC menu key in MSFS, `calibrate --atc-region` with the menu open, then `--atc`.
-6. Career: run with `--debug-dir`, compare saved screenshots/JSON with `career/ui.py` and
-   `flightplan_ui.py` anchors, fix the label dicts, then raise `--max-flights`.
-
-## Known gaps
-- `FlightplanStateMachine` cannot set departure/destination by clicking; the contract must prefill the planner.
-- Facility reader needs the MSFS SDK DLL; without cached `profiles/airports/*.json` there is no taxi graph
-  (straight-line taxi to the runway entry, stop on the runway after landing).
-- No hold-short/crossing clearance handling for runways other than the departure one.
-- ATC reading of clearances needs a text source (`MenuAtc(text_reader=...)`); otherwise routes are chosen locally.
-- Engine failure handling is single-engine only; multi-engine failures are only logged.
-- Career recovery from a mid-air abort (leaving the mission) is a guess at the pause menu.
-
-## Flight notes
-Every flight ends with a markdown note in `runs/notes/` (verdict, phases, landing, hints, in-game grade S-F when readable) plus a line in `runs/notes/INDEX.md`. See GUIDE.md section 6. The in-game grade OCR (`career/ui.py parse_grade`) is unvalidated.
-
-## Desktop app
-
-A Tauri v2 shell lives in `desktop/` (starts the backend, tray, notifications, second-monitor window).
-Run: `cd desktop/src-tauri && cargo run` (add `-- --demo` for the synthetic flight). See `desktop/README.md`.
+<sub>Not affiliated with or endorsed by Microsoft or Asobo Studio. Map data © OpenStreetMap contributors.</sub>

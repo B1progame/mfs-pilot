@@ -60,3 +60,14 @@ dialog{width:min(360px,calc(100vw - 32px));border:1px solid var(--ln);border-rad
 dialog::backdrop{background:rgba(0,0,0,.7)}
 dialog p{font-size:17px;margin:0 0 16px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* landing page */
+.home header,.home main{max-width:1000px}
+.home img{display:block;width:100%;height:auto;border-radius:16px;border:1px solid var(--ln)}
+.home .hero{margin:4px 0 16px}
+.home .cta{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 20px}
+.home .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.home figure{margin:16px 0 0}
+.home figcaption,.home .dim{color:var(--dim);font-size:13px}
+.home figcaption{margin-top:6px}
+.home .foot{margin:24px 0 32px;text-align:center}
+@media(max-width:640px){.home .two{grid-template-columns:minmax(0,1fr);gap:0}.home .cta .btn{width:100%}.home .card{margin-bottom:12px}}

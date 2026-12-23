@@ -8,7 +8,7 @@ WICHTIG vorab: Alles wurde bisher nur auf einem Test-Simulator geprueft, nicht i
 1. Du brauchst Windows 11, MSFS 2024 und Python 3.11 oder neuer (python.org, Haken bei "Add to PATH"). Fuer die Desktop-App zusaetzlich Rust (rustup.rs, Standardeinstellungen).
 2. Installiere das MSFS-2024-SDK: im Spiel Optionen > Allgemein > Entwickler-Modus einschalten, dann Menue Hilfe > SDK installieren. Das SDK liefert die SimConnect-DLL fuer Flughafendaten.
 3. Starte MSFS im Fenster- oder randlosen Modus (nicht Vollbild), damit die App auf dem zweiten Monitor sichtbar bleibt.
-4. Wichtig: Die App und MSFS laufen beide normal, oder beide als Administrator. Die App verlangt selbst Administratorrechte (Windows fragt nach, klicke Ja). Wenn MSFS normal laeuft, ist das trotzdem ok.
+4. Die App braucht keine Administratorrechte. Nur wenn MSFS selbst als Administrator laeuft, muss die App das auch.
 
 ## Teil 2 - App starten
 1. Doppelklick auf `Start-Desktop.cmd` im Ordner `mfs-pilot`.

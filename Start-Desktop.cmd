@@ -1,5 +1,5 @@
 @echo off
-rem Double-click: builds the desktop app if needed, then starts it (it asks for admin via UAC).
+rem Double-click: builds the desktop app if needed, then starts it.
 cd /d "%~dp0"
 set "EXE=%~dp0MFS-Pilot.exe"
 if not exist "%EXE%" (

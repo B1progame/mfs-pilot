@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod updater;
+
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
@@ -10,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::json;
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::{TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, WindowEvent};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
@@ -247,8 +249,8 @@ fn prepare(app: &AppHandle, sh: &Arc<Shared>) -> Option<(PathBuf, String, Vec<St
         if is_elevated() {
             set_step(app, sh, "admin", "ok", "ja (SimConnect darf sich verbinden)");
         } else {
-            set_step(app, sh, "admin", "warn",
-                "nein - SimConnect verbindet sich evtl. nicht (Knopf \"Als Administrator\")");
+            set_step(app, sh, "admin", "ok",
+                "nicht noetig (nur wenn MSFS selbst als Administrator laeuft)");
         }
     }
     #[cfg(not(windows))]
@@ -453,7 +455,7 @@ fn poll(app: AppHandle, sh: Arc<Shared>) {
         if connected {
             set_step(&app, &sh, "conn", "ok", "Pilot ist mit dem Simulator verbunden");
         } else {
-            set_step(&app, &sh, "conn", "run", "wartet auf SimConnect (laeuft nur mit Administratorrechten)");
+            set_step(&app, &sh, "conn", "run", "wartet auf SimConnect (MSFS starten und Flug laden)");
         }
         if !shown {
             shown = true;
@@ -703,13 +705,16 @@ fn main() {
             let top = MenuItem::with_id(app, "top", "Immer im Vordergrund", true, None::<&str>)?;
             let kill = MenuItem::with_id(app, "kill", "NOTAUS (Strg+Alt+K)", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &full, &top, &kill, &quit])?;
+            let upd = CheckMenuItem::with_id(app, "autoupd", "Automatisch aktualisieren", true,
+                updater::enabled(app.handle()), None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &full, &top, &upd, &kill, &quit])?;
             TrayIconBuilder::with_id("tray")
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("MFS Pilot")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
-                .on_menu_event(|app, e| match e.id.as_ref() {
+                .on_menu_event(move |app, e| match e.id.as_ref() {
+                    "autoupd" => updater::set_enabled(app, upd.is_checked().unwrap_or(true)),
                     "open" => show_main(app),
                     "full" => { show_main(app); toggle_fullscreen(app.clone()) }
                     "top" => {
@@ -747,6 +752,7 @@ fn main() {
             start_supervisor(app.handle(), &sh_run);
             let (a2, s2) = (app.handle().clone(), sh_run.clone());
             std::thread::spawn(move || poll(a2, s2));
+            updater::spawn(app.handle().clone(), sh_run.clone());
             Ok(())
         })
         .on_window_event(move |w, e| match e {

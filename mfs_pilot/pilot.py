@@ -243,8 +243,35 @@ class MenuAtc(AtcAgent):
         self.menu.close()
         return self.text_reader() if self.text_reader else None
 
+    def acknowledge(self, note: Callable[[str], None]) -> bool:
+        """Answer a radio handoff through the ATC window: acknowledge, then "contact" if offered."""
+        from .atc.menu import pick_ack_option
+        self.menu.open()
+        opts = self.menu.wait_for_menu()
+        if not opts:                      # the window may have been open already, so the key closed it
+            self.menu.open()
+            opts = self.menu.wait_for_menu()
+        note(f"ATC window: {[(o.index, o.text) for o in opts]}")
+        if not opts:
+            return False
+        done: set = set()
+        try:
+            for _ in range(3):
+                pick = pick_ack_option(opts, normalize)
+                if pick is None or pick.text in done:
+                    break
+                done.add(pick.text)
+                note(f"ATC window: choosing {pick.index}. {pick.text}")
+                self.menu.choose(pick.index)
+                opts = self.menu.wait_for_menu_change(timeout=8.0)
+                if not opts:
+                    break
+        finally:
+            self.menu.close()
+        return bool(done)
+
     def ask_divert(self, icao: str, emergency: bool, note: Callable[[list], None]) -> tuple:
-        first = [AtcGoal.NEAREST_AIRPORT, AtcGoal.CHANGE_DESTINATION, AtcGoal.REQUEST_LANDING]
+        first =[AtcGoal.NEAREST_AIRPORT, AtcGoal.CHANGE_DESTINATION, AtcGoal.REQUEST_LANDING]
         first = [AtcGoal.DECLARE_EMERGENCY] + first if emergency else first + [AtcGoal.DECLARE_EMERGENCY]
         self.menu.open()
         opts = self.menu.wait_for_menu()
@@ -552,6 +579,9 @@ class Pilot:
         self._begun = False
         self._wx_waiting = False
         self._preflight_items: list = []
+        self._baro_next, self._baro_fails = -1e18, 0
+        if prompts is not None and hasattr(prompts, "fallback"):
+            prompts.fallback, prompts.alarm = self._ack_by_atc, self._radio_alarm
 
     # ================================================================== factories
     def _make(self, name: str, **kw):
@@ -645,6 +675,60 @@ class Pilot:
         self.reason = reason
         self._event("abort", reason=reason)
         self.goto(Phase.ABORT, reason)
+
+    def _ack_by_atc(self) -> None:
+        """The game ignored Enter: answer through the ATC window (called by the mission watcher)."""
+        from .ui.intercom import write_log
+        ack = getattr(self.atc, "acknowledge", None)
+        note = getattr(self.prompts, "note", write_log)
+        if ack is None or self.yielded or self._cmd_paused or self.diverting:
+            note("ATC window not used (no radio, paused or diverting)")
+            return
+        if not self._atc_lock.acquire(timeout=20.0):
+            note("ATC window busy")
+            return
+        try:
+            ack(note)
+        finally:
+            self._atc_lock.release()
+
+    def _radio_alarm(self, text: Optional[str]) -> None:
+        if self.bus is None:
+            return
+        if text:
+            self.bus.raise_alarm("radio_ack", "warn", text, sound=True)
+        else:
+            self.bus.clear_alarm("radio_ack")
+
+    def _altimeter(self, st: State) -> None:
+        """Keep the altimeter on the local pressure (29.92 / 1013 from 18000 ft, like the game's B key).
+        ATC and the autopilot both go by what the altimeter shows."""
+        if st.paused or st.t < self._baro_next:
+            return
+        self._baro_next = st.t + 20.0
+        slp, cur = st.raw.get("slp"), st.raw.get("baro")
+        if slp is None or cur is None or not 850.0 <= slp <= 1085.0:
+            return
+        want = 1013.25 if st.alt_msl_ft >= 18000.0 else slp
+        if abs(cur - want) < 0.7:
+            if self._baro_fails and self.bus is not None:
+                self.bus.clear_alarm("altimeter")
+            self._baro_fails = 0
+            return
+        if self._baro_fails >= 4:            # neither event moved it: say so, retry now and then
+            self._baro_next = st.t + 120.0
+            if self.bus is not None:
+                self.bus.raise_alarm("altimeter", "warn", "Höhenmesser lässt sich nicht einstellen. "
+                                     "Bitte im Spiel die Taste B drücken.", sound=True)
+        # first the game's own "set altimeter", if that changed nothing the exact value (millibar * 16)
+        if self._baro_fails % 2 == 0:
+            self.sim.event("BAROMETRIC")
+        else:
+            self.sim.event("KOHLSMAN_SET", int(round(want * 16)))
+        if self._baro_fails < 4:
+            self._baro_next = st.t + 3.0
+        self._baro_fails += 1
+        self._event("altimeter", was_hpa=round(cur, 1), set_hpa=round(want, 1))
 
     def _raise_cruise_for_high_field(self) -> None:
         """No terrain data: at a mountain destination stay at least 4000 ft above it until the arrival."""
@@ -809,6 +893,7 @@ class Pilot:
             self._event("crash")
             self._abort("crashed")
             return self.phase
+        self._altimeter(st)
         self._detect_touchdown(prev, st)
         self._engine_watch(st, dt)
         self._check_emergencies(st)

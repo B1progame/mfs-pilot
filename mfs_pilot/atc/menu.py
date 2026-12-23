@@ -25,6 +25,21 @@ from ..ui.ocr import OcrItem, group_rows
 OPTION_RE = re.compile(r"^\s*(\d{1,2})\s*[.):\-]\s*(.+?)\s*$")
 NUMBER_ONLY_RE = re.compile(r"^\s*(\d{1,2})\s*[.):]?\s*$")
 
+# radio handoff, best first; matched against normalize()d text (umlauts removed)
+_ACK_PATTERNS = (r"acknowledge|bestatig|\broger\b|\bwilco\b|verstanden|readback|read back",
+                 r"contact|kontakt|hand ?off|\btune\b|\bswitch\b")
+_ACK_NOT = re.compile(r"say again|unable|negative|nochmal|wiederholen sie|atis")
+
+
+def pick_ack_option(options: list, normalize: Callable[[str], str]) -> Optional["AtcOption"]:
+    """The "acknowledge / contact new center" line of the ATC menu, or None."""
+    for pattern in _ACK_PATTERNS:
+        for o in options:
+            text = normalize(o.text)
+            if re.search(pattern, text) and not _ACK_NOT.search(text):
+                return o
+    return None
+
 
 @dataclass(frozen=True)
 class AtcOption:

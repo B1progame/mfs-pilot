@@ -173,7 +173,8 @@ def _win_send(kind: str, args: tuple) -> None:
         _fields_ = [("type", wintypes.DWORD), ("u", _U)]
 
     def send(inp):
-        user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+        if not user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT)):
+            raise OSError("Windows did not accept the input (SendInput returned 0)")
 
     if kind in ("keydown", "keyup"):
         scan, ext = SCAN[args[0]]

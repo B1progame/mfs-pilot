@@ -146,6 +146,8 @@ VARS = [
     ("tas", "AIRSPEED TRUE", "knots"),
     ("wind_dir", "AMBIENT WIND DIRECTION", "degrees"),
     ("wind_spd", "AMBIENT WIND VELOCITY", "knots"),
+    ("slp", "SEA LEVEL PRESSURE", "millibars"),
+    ("baro", "KOHLSMAN SETTING MB:1", "millibars"),
 ]
 # MAGVAR is the real variable (not MAGNETIC COMPASS); fix the placeholder above.
 VARS[[v[0] for v in VARS].index("magvar")] = ("magvar", "MAGVAR", "degrees")

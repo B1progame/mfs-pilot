@@ -1,0 +1,110 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        run: |
+          $v = [regex]::Match((Get-Content desktop/src-tauri/Cargo.toml -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value
+          if (-not $v) { throw 'no version in Cargo.toml' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$v") { throw "tag $env:GITHUB_REF_NAME does not match version $v" }
+          "VERSION=$v" >> $env:GITHUB_ENV
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Python tests
+        run: |
+          python -m pip install -e ".[ocr,dev]"
+          if ($LASTEXITCODE) { exit 1 }
+          python -m pytest -q
+
+      - name: Desktop tests
+        working-directory: desktop/src-tauri
+        run: cargo test
+
+      - name: Build desktop exe
+        working-directory: desktop/src-tauri
+        run: |
+          # keep runner paths out of the binary
+          $env:RUSTFLAGS = "--remap-path-prefix $env:USERPROFILE=~ --remap-path-prefix $env:GITHUB_WORKSPACE=."
+          cargo build --release
+          if ($LASTEXITCODE) { exit 1 }
+          $exe = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$PWD/target/release/mfs-pilot-desktop.exe"))
+          if ($exe.Contains('requireAdministrator')) { throw 'exe asks for administrator rights' }
+
+      - name: Check the pinned Python installer
+        run: |
+          $s = Get-Content installer/setup-env.ps1 -Raw
+          $url = [regex]::Match($s, "\`$PyUrl = '([^']+)'").Groups[1].Value
+          $sha = [regex]::Match($s, "\`$PySha256 = '([^']+)'").Groups[1].Value
+          Invoke-WebRequest $url -OutFile "$env:RUNNER_TEMP/py.exe"
+          if ((Get-FileHash "$env:RUNNER_TEMP/py.exe").Hash -ne $sha) { throw 'pinned SHA-256 is wrong' }
+          $sig = Get-AuthenticodeSignature "$env:RUNNER_TEMP/py.exe"
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Python Software Foundation') { throw 'bad signature' }
+
+      - name: Compile installer
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --yes --no-progress }
+          & $iscc "/DAppVersion=$env:VERSION" installer\mfs-pilot.iss
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Test install, update and uninstall
+        run: |
+          $setup = "$PWD\dist\MFS-Pilot-Setup-$env:VERSION.exe"
+          $app = "$env:LOCALAPPDATA\Programs\MFS-Pilot"
+          function Install {
+            $p = Start-Process $setup -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$env:RUNNER_TEMP\inno.log"
+            if (Test-Path "$app\setup.log") { Get-Content "$app\setup.log" }
+            if ($p.ExitCode -ne 0) { throw "setup exit code $($p.ExitCode)" }
+          }
+          Install
+          foreach ($f in 'MFS-Pilot.exe', '.venv\Scripts\python.exe', 'unins000.exe', 'pyproject.toml') {
+            if (-not (Test-Path "$app\$f")) { throw "missing $f" }
+          }
+          Push-Location $env:RUNNER_TEMP
+          & "$app\.venv\Scripts\python.exe" -c "import mfs_pilot, numpy, SimConnect, mss, win32api, rapidocr_onnxruntime, paho.mqtt.client, cryptography; print(mfs_pilot.__file__)"
+          if ($LASTEXITCODE) { throw 'import failed' }
+          Pop-Location
+          New-Item -ItemType Directory -Force "$app\runs" | Out-Null
+          Set-Content "$app\runs\keep.txt" 'x'
+          Install
+          if (-not (Test-Path "$app\runs\keep.txt")) { throw 'update removed runs\' }
+          if (-not (Select-String -Path "$app\setup.log" -Pattern 'pip skipped' -Quiet)) { throw 'update re-ran pip' }
+          Start-Process "$app\unins000.exe" -Wait -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          Start-Sleep -Seconds 10
+          if (Test-Path "$app\MFS-Pilot.exe") { throw 'uninstall left the app' }
+
+      - name: Checksum
+        run: |
+          $name = "MFS-Pilot-Setup-$env:VERSION.exe"
+          $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower()
+          Set-Content "dist/$name.sha256" "$hash  $name" -Encoding ascii
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: dist/
+
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$env:VERSION" "dist/MFS-Pilot-Setup-$env:VERSION.exe" "dist/MFS-Pilot-Setup-$env:VERSION.exe.sha256" --prerelease --target $env:GITHUB_SHA --title "MFS Pilot $env:VERSION" --notes "Beta. Per-user installer, no administrator rights needed. It downloads Python, the packages and WebView2 if they are missing. The installer is not code-signed, so Windows SmartScreen may warn. Airport search needs the MSFS 2024 SDK."

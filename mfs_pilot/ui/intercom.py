@@ -38,10 +38,14 @@ def press_in_msfs(key: str, label: str, hold: float = 0.1) -> None:
                         break
         except Exception as e:  # noqa: BLE001 - a missed key press must never stop the flight
             note = f"error: {e}"
-        try:
-            LOG.parent.mkdir(exist_ok=True)
-            with LOG.open("a", encoding="utf-8") as f:
-                f.write(time.strftime("%H:%M:%S ") + note + "\n")
-        except OSError:
-            pass
+        write_log(note)
     threading.Thread(target=work, daemon=True).start()
+
+
+def write_log(note: str) -> None:
+    try:
+        LOG.parent.mkdir(exist_ok=True)
+        with LOG.open("a", encoding="utf-8") as f:
+            f.write(time.strftime("%H:%M:%S ") + note + "\n")
+    except OSError:
+        pass

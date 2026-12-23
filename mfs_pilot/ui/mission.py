@@ -8,10 +8,14 @@ import re
 import threading
 import time
 
-from .intercom import press_enter, press_numpad_enter
+from .intercom import press_enter, press_numpad_enter, write_log
 
 log = logging.getLogger(__name__)
 _WANTS = re.compile(r"welcome|announce|announcement|intercom|via\s*radio", re.I)
+_RADIO = re.compile(r"via\s*radio|hand\s*-?off|acknowledge|contact", re.I)
+KEY_TRIES, ATC_TRIES, SLOW_REPEAT = 3, 3, 30.0
+ALARM_TEXT = ("Das Spiel nimmt die Antwort nicht an. Bitte im Spiel selbst Enter drücken "
+              "(oder im ATC-Fenster bestätigen).")
 
 
 _ALT = re.compile(r"\b(?:climb|descend|maintain|reach)(?:\s+and\s+maintain)?(?:\s+to)?\s+"
@@ -30,7 +34,12 @@ def wants_enter(text: str) -> bool:
 
 
 class MissionWatcher:
-    def __init__(self, read=None, enter=press_enter, period: float = 2.5, repeat: float = 8.0, other=None):
+    def __init__(self, read=None, enter=press_enter, period: float = 2.5, repeat: float = 8.0, other=None,
+                 fallback=None, alarm=None, note=None):
+        """fallback(): answer through the ATC window. alarm(text | None): raise / clear the app alarm."""
+        self.fallback, self.alarm = fallback, alarm
+        self.note = note or (write_log if enter is press_enter else lambda _text: None)
+        self.alarmed = False
         self.read = read or _read_panel
         # if the panel stays after Enter, every second try uses the other Enter key
         self.other = other or (press_numpad_enter if enter is press_enter else enter)
@@ -48,12 +57,36 @@ class MissionWatcher:
             return
         self.altitude_ft = assigned_altitude(text) or self.altitude_ft
         self.pending = wants_enter(text)
-        if self.pending and now - self._last >= self.repeat:
-            self._last = now
-            self.tries += 1
-            (self.enter if self.tries % 2 else self.other)()
-        elif not self.pending:
+        if not self.pending:              # read the panel and the prompt is gone: answered
+            if self.tries:
+                self.note(f"prompt gone after {self.tries} tries")
             self.tries = 0
+            if self.alarmed:
+                self.alarmed = False
+                self._call(self.alarm, None)
+            return
+        if now - self._last < (SLOW_REPEAT if self.alarmed else self.repeat):
+            return
+        self._last = now
+        self.tries += 1
+        self.note(f"try {self.tries}, prompt still there: {text[:200]!r}")
+        atc = ATC_TRIES if self.fallback and _RADIO.search(text) else 0
+        if KEY_TRIES < self.tries <= KEY_TRIES + atc:
+            self._call(self.fallback)
+            return
+        if self.tries > KEY_TRIES + atc and not self.alarmed:
+            self.alarmed = True
+            self.note("still unanswered, alarm raised")
+            self._call(self.alarm, ALARM_TEXT)
+        (self.enter if self.tries % 2 else self.other)()
+
+    def _call(self, fn, *args) -> None:
+        if fn is None:
+            return
+        try:
+            fn(*args)
+        except Exception as e:  # noqa: BLE001 - answering must never stop the watcher
+            self.note(f"error: {e}")
 
     def start(self) -> "MissionWatcher":
         def loop():
