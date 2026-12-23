@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
-from . import extras, live
+from . import extras
 from .bus import MANUAL_ACTIONS, StatusBus
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -60,17 +60,17 @@ class _Handler(BaseHTTPRequestHandler):
         return host in ("127.0.0.1", "localhost", "::1")
 
     def _host_ok(self) -> bool:
-        """Reject DNS rebinding: these routes show the screen and the logs."""
+        """Reject DNS rebinding: these routes show the flights and the logs."""
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
         return host in _LOCAL_HOSTS
 
     def _extra_get(self, path: str) -> bool:
-        if path not in ("/api/flights", "/api/aircraft", "/api/logs", "/api/live.jpg"):
+        if path not in ("/api/flights", "/api/aircraft", "/api/logs"):
             return False
         if not self._host_ok() or not self._origin_ok():
             self._json(403, {"ok": False, "error": "forbidden"})
         elif path == "/api/flights":
-            self._json(200, {"flights": extras.recent_flights()})
+            self._json(200, extras.overview())
         elif path == "/api/logs":
             self._json(200, extras.radio_logs())
         elif path == "/api/aircraft":
@@ -80,10 +80,6 @@ class _Handler(BaseHTTPRequestHandler):
                 self._json(200, extras.aircraft_info(str(title)))
             except (OSError, ValueError) as e:
                 self._json(500, {"ok": False, "error": str(e)})
-        else:
-            state, jpeg = live.frame()
-            hdr = {"X-Live-State": state}
-            self._send(200 if jpeg else 204, jpeg or b"", "image/jpeg", hdr)
         return True
 
     def _manual(self, data: dict) -> None:
@@ -104,6 +100,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return self._json(403, {"ok": False, "error": "forbidden"})
         if self.remote is None:
+            self.close_connection = True          # the body stays unread
             return self._json(404, {"ok": False, "error": "unavailable"})
         try:
             n = int(self.headers.get("Content-Length") or 0)

@@ -249,8 +249,8 @@ def _atc_agent(a, ui_objs=None):
 
     def grab():
         win = cap.refresh()                            # only read the screen while it really shows MSFS
-        from .web.live import _covered
-        return cap.grab() if win is not None and is_foreground(win) and not _covered(win) else None
+        from .ui.window import is_covered
+        return cap.grab() if win is not None and is_foreground(win) and not is_covered(win) else None
 
     def focus() -> bool:
         win = cap.refresh()

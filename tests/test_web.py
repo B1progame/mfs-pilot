@@ -11,7 +11,7 @@ import pytest
 
 from mfs_pilot.types import Phase, State
 from mfs_pilot.ui import intercom
-from mfs_pilot.web import extras, live
+from mfs_pilot.web import extras
 from mfs_pilot.web.bus import StatusBus
 from mfs_pilot.web.server import start_server
 
@@ -150,7 +150,7 @@ def test_passenger_fields_over_http(served):
     assert [c["name"] for c in bus.pop_commands()] == ["set_sim_rate", "rate_mode", "start_flight"]
 
 
-# ---- dashboard pages: flights, aircraft, logs, manual actions, live view ----------------------
+# ---- dashboard pages: flights, aircraft, logs, manual actions ----------------------
 def _write_run(d, name, records):
     (d / name).write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
 
@@ -167,6 +167,23 @@ def test_recent_flights_reads_logs_and_skips_demo(tmp_path):
     assert rows[0]["result"] == "ok" and rows[0]["running"] is False
 
 
+def test_overview_paths_totals_and_earnings(tmp_path):
+    def sample(t, lat):
+        return {"k": "sample", "t": t, "phase": "cruise", "lat": lat, "lon": 11.0}
+    meta = {"k": "meta", "wall": 1.0, "origin": "AAAA", "destination": "BBBB", "aircraft": "C172"}
+    # 300 samples of 0.001 deg north (0.06 nm each) and one reposition that must not count
+    _write_run(tmp_path, "auto.jsonl", [meta] + [sample(i, 50 + i / 1000) for i in range(300)] + [sample(300, 60.0)])
+    _write_run(tmp_path, "auto_1.jsonl", [meta, sample(0, 50.0)])      # never moved
+    o = extras.overview(tmp_path)
+    assert o["totals"] == {"flights": 1, "seconds": 300, "distance_nm": 17.9}
+    assert len(o["flights"]) == 2 and "path" not in o["flights"][0]
+    assert len(o["routes"]) == 1 and len(o["routes"][0]["path"]) == 100 and o["routes"][0]["path"][0] == [50.0, 11.0]
+    assert o["earned"] is None
+    _write_run(tmp_path, "career_log.jsonl", [{"ok": True, "reward": 1200}, {"ok": False, "reward": 9},
+                                              {"ok": True, "reward": None}, {"ok": True, "reward": 300}])
+    assert extras.overview(tmp_path)["earned"] == 1500
+
+
 def test_radio_logs_readable(tmp_path):
     (tmp_path / "intercom.log").write_text("10:00:00 Enter sent to X\n", encoding="utf-8")
     (tmp_path / "atc.log").write_text(
@@ -177,15 +194,14 @@ def test_radio_logs_readable(tmp_path):
     assert j["atc"] == [{"t": "10:00:02", "text": "1  Request taxi   2  Say again's"}]
 
 
-def test_extra_routes(served, monkeypatch):
+def test_extra_routes(served):
     bus, h = served
-    monkeypatch.setattr(live, "frame", lambda: ("minimized", None))
     bus.set_setup(aircraft="Cessna 172 Skyhawk")
     assert "flights" in json.loads(req(h, "GET", "/api/flights")[1])
     assert set(json.loads(req(h, "GET", "/api/logs")[1])) == {"intercom", "atc"}
     a = json.loads(req(h, "GET", "/api/aircraft")[1])
     assert a["profile"]["vr"] == 55 and a["generic"] is False and "start_sequence" not in a["profile"]
-    assert req(h, "GET", "/api/live.jpg")[0] == 204
+    assert req(h, "GET", "/api/live.jpg")[0] == 404        # the live view is gone
     assert req(h, "GET", "/api/logs", headers={"Host": "evil.example"})[0] == 403
 
 

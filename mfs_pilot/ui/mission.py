@@ -107,8 +107,8 @@ def _read_panel():
     from .window import MsfsCapture, is_foreground
     cap = MsfsCapture()
     win = cap.refresh()
-    from ..web.live import _covered
-    if win is None or not is_foreground(win) or _covered(win):
+    from .window import is_covered
+    if win is None or not is_foreground(win) or is_covered(win):
         return None
     img = cap.grab()
     if img is None:

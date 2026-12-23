@@ -36,6 +36,7 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 .btn:hover:not(:disabled){border-color:rgba(255,255,255,.28);background:rgba(255,255,255,.08)}
 .btn:active:not(:disabled){transform:translateY(1px)}
 .btn:disabled{opacity:.38;cursor:default}
+.btn[hidden]{display:none}
 .btn.pri{height:40px;padding:0 24px;background:linear-gradient(180deg,#6fd6e2,#49b7c6);color:#04161a;border-color:transparent;font-weight:600;letter-spacing:.06em;box-shadow:0 6px 20px rgba(var(--acrgb),.28),inset 0 1px 0 rgba(255,255,255,.4)}
 .btn.pri:hover:not(:disabled){background:linear-gradient(180deg,#86e0ea,#58c4d3);box-shadow:0 8px 26px rgba(var(--acrgb),.4),inset 0 1px 0 rgba(255,255,255,.5)}
 .btn.danger{color:var(--bd);border-color:rgba(229,103,95,.4)}
@@ -249,11 +250,11 @@ body::before{opacity:.025}
 .pop{position:fixed;right:22px;top:84px;z-index:60;display:none;min-width:230px;padding:16px 18px;border-radius:22px;background:var(--glass),var(--g-tint2);border:1px solid rgba(255,255,255,.14);box-shadow:var(--edge),0 24px 60px rgba(0,0,0,.6);backdrop-filter:blur(28px) saturate(180%)}
 .pop.show{display:block;animation:rise .35s var(--spring)}
 #top{position:relative}
-#swatches{display:flex;gap:10px;margin-top:6px}
-#swatches button{width:26px;height:26px;border-radius:50%;border:2px solid transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 2px 8px rgba(0,0,0,.4);transition:transform .3s var(--spring),border-color .2s;padding:0}
-#swatches button:hover{transform:scale(1.15)}
-#swatches button.on{border-color:#fff;transform:scale(1.1)}
-#thm{margin-top:6px}
+.swatches{display:flex;gap:10px;margin-top:6px}
+.swatches button{width:26px;height:26px;border-radius:50%;border:2px solid transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 2px 8px rgba(0,0,0,.4);transition:transform .3s var(--spring),border-color .2s;padding:0}
+.swatches button:hover{transform:scale(1.15)}
+.swatches button.on{border-color:#fff;transform:scale(1.1)}
+.pop .thm{margin-top:6px}
 
 #rinfo{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(min-width:1101px){#rate{flex-wrap:nowrap;gap:10px 14px}#rate>*{flex-shrink:0}#rate #rinfo{flex-shrink:1}}
@@ -266,7 +267,36 @@ body::before{opacity:.025}
 .page{display:none;gap:14px;min-height:0;min-width:0}
 body[data-page=home] #pHome,body[data-page=plane] #pPlane,body[data-page=data] #pData{display:grid;animation:fade .25s}
 body:not([data-page=cockpit]) main{display:none}
-#pHome{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:minmax(0,1fr)}
+#pHome{grid-template-columns:272px minmax(0,1fr);grid-template-rows:minmax(0,1fr);width:100%;max-width:1320px;margin:0 auto}
+.hmenu{padding:20px 14px;gap:6px;overflow:auto}
+.hbrand{display:flex;align-items:center;gap:12px;padding:0 8px}.hbrand .logo{width:40px;height:40px}
+.hbrand b{display:block;font-size:18px;letter-spacing:.04em}.hbrand small{color:var(--mut);font-size:11.5px}
+.hlink{padding:6px 8px 14px}
+.hmenu button{display:flex;align-items:center;gap:14px;text-align:left;width:100%;padding:12px 14px;border-radius:18px;border:1px solid transparent;background:none;transition:background .2s,border-color .2s}
+.hmenu button:hover{background:rgba(255,255,255,.06)}
+.hmenu button.on{background:rgba(var(--acrgb),.12);border-color:rgba(var(--acrgb),.4)}
+.hmenu button svg{width:20px;height:20px;color:var(--mut)}.hmenu button.on svg{color:var(--ac)}
+.hmenu button b{display:block;font-size:13.5px;font-weight:600}.hmenu button small{display:block;color:var(--mut);font-size:11.5px}
+.hmain{display:flex;min-height:0;min-width:0}
+.hmain>section{display:none;flex:1;flex-direction:column;gap:14px;min-height:0;min-width:0}
+.hmain>section.on{display:flex;animation:fade .25s}
+.hero{flex:none}.hero .body{flex:none;padding-top:14px}
+.hero .why{max-width:520px}
+.eng.stats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border-radius:var(--r);overflow:hidden}
+.eng.stats div{padding:14px 20px}.eng.stats b{display:block;font-size:24px}
+.lead{margin:0 0 16px;font-size:14.5px;line-height:1.6;max-width:640px}
+.steps{margin:0 0 18px;padding-left:20px;max-width:640px;line-height:1.55}.steps li{margin-bottom:6px}.steps li::marker{color:var(--ac)}
+a.btn{color:inherit;text-decoration:none}a.btn.pri{color:#04100f}
+.set{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:16px 0;border-bottom:1px solid rgba(255,255,255,.06);max-width:640px}
+.set b{display:block;font-weight:600}.set small{display:block;color:var(--mut);font-size:11.5px}.set .swatches{margin:0}
+.routes{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.routes figure{margin:0;border:1px solid rgba(255,255,255,.1);border-radius:18px;background:rgba(255,255,255,.03);overflow:hidden}
+.routes svg{display:block;width:100%;height:auto;background:rgba(0,0,0,.28)}
+.routes .ln{fill:none;stroke:var(--ac);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.routes .a{fill:var(--page);stroke:var(--ac);stroke-width:2}.routes .b{fill:var(--ac)}
+.routes figcaption{padding:10px 14px}.routes figcaption b{display:block;letter-spacing:.03em}.routes figcaption small{color:var(--mut);font-size:11.5px}
+body.offline #top,body.offline #rate,body[data-page=home] #lang{display:none}
+body.offline #app{grid-template-rows:minmax(0,1fr)}body.offline #app>#pHome{grid-row:1}
 #pPlane,#pData{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
 .body{flex:1;min-height:0;overflow:auto;padding:12px 20px 18px;scrollbar-width:thin;scrollbar-color:var(--ln2) transparent}
 .body>.lab{margin:14px 0 6px}.body>.lab:first-child{margin-top:0}
@@ -293,17 +323,6 @@ body:not([data-page=cockpit]) main{display:none}
 .flights .chip{min-width:92px;text-align:center}
 .flights .chip.bad{color:var(--bd);border-color:rgba(229,103,95,.4)}
 .flights .chip.good{color:var(--ok);border-color:rgba(111,207,151,.45)}
-.live{position:relative;flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto}
-.live .screen{position:relative;min-height:0;display:grid;place-items:center}
-.live img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none}
-.live.has img{display:block}.live.has .lhint{display:none}
-.lhint{color:var(--dim);text-align:center;max-width:380px;padding:20px;line-height:1.55}
-.lhint svg{display:block;width:30px;height:30px;margin:0 auto 10px;color:var(--mut)}
-.live .note{margin:0;padding:8px 20px 14px;text-align:center}
-#mapBox .live{position:absolute;inset:0;display:none}
-#mapBox.liveon .live{display:grid}
-#mapBox.liveon canvas,#mapBox.liveon .mapctl,#mapBox.liveon #attr{display:none}
-#mview button{padding:2px 12px;font-size:11px;letter-spacing:.06em;text-transform:none}
 #attr{position:absolute;right:10px;bottom:6px;font-size:10px;color:var(--dim);background:rgba(0,0,0,.6);border-radius:99px;padding:2px 9px;text-decoration:none;display:none;z-index:2}
 .manual{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .manual .btn{height:42px}
@@ -311,7 +330,7 @@ body:not([data-page=cockpit]) main{display:none}
 .logbox div{display:flex;gap:10px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05)}
 .logbox time{color:var(--mut);font:11px var(--mono);flex:none;padding-top:1px}
 .logbox span{min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
-@media(max-width:1100px){#app>.page,#app>main,#app>#top,#app>#alarm,#app>#rate{grid-row:auto}#pHome,#pPlane,#pData{grid-template-columns:minmax(0,1fr);grid-template-rows:none}.page .card{min-height:320px}}
+@media(max-width:1100px){#app>.page,#app>main,#app>#top,#app>#alarm,#app>#rate{grid-row:auto}#pHome,#pPlane,#pData{grid-template-columns:minmax(0,1fr);grid-template-rows:none}.hmenu{flex-direction:row;flex-wrap:wrap;align-items:center}.hmenu button{width:auto}.hmenu button small,.hlink{display:none}.hbrand{width:100%}.hmenu,.hmain .card{min-height:0!important}.page .card{min-height:320px}}
 @media(max-width:560px){.flights li{grid-template-columns:minmax(0,1fr) auto}.flights time,.flights .d{display:none}}
 </style>
 </head>
@@ -334,7 +353,7 @@ body:not([data-page=cockpit]) main{display:none}
    <button class="btn" id="bStop"><svg class="i" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/></svg><span data-t="stop">Stopp</span></button>
    <button class="ib" id="bSet" aria-label="Settings" title="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M18 6l-1.6 1.6M7.6 16.4L6 18"/></svg></button>
   </div>
-  <div class="pop" id="pop"><div class="lab" data-t="accent">Akzentfarbe</div><div id="swatches"></div><div class="lab" style="margin-top:12px" data-t="settings">Darstellung</div><div class="sg txt" id="thm"><button data-m="oled" data-t="oled">OLED</button><button data-m="dim" data-t="dimm">Gedimmt</button></div><button class="btn sm" id="phOpen" style="margin-top:14px;width:100%">Handy-Steuerung</button></div>
+  <div class="pop" id="pop"><div class="lab" data-t="accent">Akzentfarbe</div><div class="swatches" id="swatches"></div><div class="lab" style="margin-top:12px" data-t="settings">Darstellung</div><div class="sg txt thm" id="thm"><button data-m="oled" data-t="oled">OLED</button><button data-m="dim" data-t="dimm">Gedimmt</button></div><button class="btn sm" id="phOpen" style="margin-top:14px;width:100%">Handy-Steuerung</button></div>
   <div id="tl">
    <div class="big"><span id="pct">0</span><small>%</small></div>
    <div id="segs"></div>
@@ -354,9 +373,8 @@ body:not([data-page=cockpit]) main{display:none}
   </section>
   <section class="col m">
    <div class="card" style="flex:3.2">
-    <h2><span class="sg txt" id="mview"><button data-v="map" class="on" data-t="map">Karte</button><button data-v="live" data-t="liveView">Live-Ansicht</button></span><span class="ac" id="mapSub"></span></h2>
+    <h2><span data-t="map">Karte</span><span class="ac" id="mapSub"></span></h2>
     <div class="cv" id="mapBox"><canvas id="map"></canvas>
-     <div class="live" id="liveMap"><div class="screen"><img alt=""><div class="lhint"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span></span></div></div><p class="note" data-t="camNote"></p></div>
      <a id="attr" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
      <div class="mapctl">
       <button class="ib" id="mStyle" title="Kartenstil"><svg class="i" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></svg></button>
@@ -388,8 +406,37 @@ body:not([data-page=cockpit]) main{display:none}
   <div id="ov"><div class="ovc" id="ovc"></div></div>
  </main>
  <div class="page" id="pHome">
-  <section class="col"><div class="card" style="flex:none"><h2><span data-t="curFlight"></span><span class="pill" id="hState">-</span></h2><div class="body" style="flex:none"><div class="hrow"><div><div class="hroute" id="hRoute"></div><div class="why" id="hMsg"></div></div><div class="ctl"><button class="btn pri" id="hTake" data-t="takeOver" hidden></button><button class="btn pri" id="hGo" data-t="toFlight"></button></div></div></div></div><div class="card" style="flex:1"><h2><span data-t="lastFlights"></span><span class="ac" id="hCount"></span></h2><div class="body"><ul class="flights" id="flights"></ul></div></div></section>
-  <section class="col"><div class="card" style="flex:1"><h2><span data-t="liveView"></span></h2><div class="live" id="liveHome"><div class="screen"><img alt=""><div class="lhint"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span></span></div></div><p class="note" data-t="camNote"></p></div></div></section>
+  <nav class="card hmenu" id="hmenu">
+   <div class="hbrand"><svg class="logo" viewBox="4 4 56 56" aria-hidden="true"><path d="M9 55 Q13 41 26 37.5" fill="none" stroke="var(--accent,#2dd4bf)" stroke-width="3.2" stroke-linecap="round"/><path d="M48.8 15.2 L48.2 19.3 L41.4 26.7 L45.1 43.1 L42.4 45.8 L35.3 32.7 L29.6 37.7 L30.0 44.1 L28.3 45.8 L24.7 39.3 L18.2 35.7 L19.9 34.0 L26.3 34.4 L31.3 28.7 L18.2 21.6 L20.9 18.9 L37.3 22.6 L44.7 15.8Z" fill="#f5f8f8" stroke="#f5f8f8" stroke-width=".6" stroke-linejoin="round"/></svg><div><b>MFS Pilot</b><small id="hVer"></small></div></div>
+   <div class="hlink"><span class="pill" id="hState"></span></div>
+   <button data-s="overview" class="on"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg><span><b data-t="m_overview"></b><small data-t="md_overview"></small></span></button><button data-s="routes"><svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6"/></svg><span><b data-t="m_routes"></b><small data-t="md_routes"></small></span></button><button data-s="phone"><svg class="i" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17.5h2"/></svg><span><b data-t="m_phone"></b><small data-t="md_phone"></small></span></button><button data-s="settings"><svg class="i" viewBox="0 0 24 24"><path d="M5 7h14M5 17h14"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></svg><span><b data-t="m_settings"></b><small data-t="md_settings"></small></span></button><button data-s="about"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.1"/></svg><span><b data-t="m_about"></b><small data-t="md_about"></small></span></button>
+  </nav>
+  <div class="hmain">
+   <section data-s="overview" class="on">
+    <div class="card hero"><h2><span data-t="curFlight"></span></h2><div class="body"><div class="hrow"><div><div class="hroute" id="hRoute"></div><div class="why" id="hMsg"></div></div><div class="ctl"><button class="btn pri" id="hTake" data-t="takeOver" hidden></button><button class="btn pri" id="hGo" data-t="toFlight"></button><button class="btn" id="hPhone" data-t="phoneBtn"></button></div></div></div></div>
+    <div class="card" style="flex:none"><div class="eng stats" id="hStats"></div></div>
+    <div class="card" style="flex:1"><h2><span data-t="lastFlights"></span><span class="ac" id="hCount"></span></h2><div class="body"><ul class="flights" id="flights"></ul></div></div>
+   </section>
+   <section data-s="routes"><div class="card" style="flex:1"><h2><span data-t="m_routes"></span></h2><div class="body"><div class="routes" id="routes"></div></div></div></section>
+   <section data-s="phone"><div class="card" style="flex:1"><h2><span data-t="m_phone"></span></h2><div class="body">
+    <p class="lead" data-t="phLead"></p>
+    <ol class="steps"><li data-t="ph1"></li><li data-t="ph2"></li><li data-t="ph3"></li><li data-t="ph4"></li></ol>
+    <div class="ctl" style="justify-content:flex-start"><button class="btn pri" id="hPhone2" data-t="phoneOpen"></button><a class="btn" href="https://b1progame.github.io/mfs-pilot/remote/" target="_blank" rel="noopener noreferrer" data-t="phonePage"></a></div>
+    <p class="note" data-t="phRelay"></p></div></div></section>
+   <section data-s="settings"><div class="card" style="flex:1"><h2><span data-t="m_settings"></span></h2><div class="body">
+    <div class="set"><div><b data-t="accent"></b></div><div class="swatches"></div></div>
+    <div class="set"><div><b data-t="settings"></b></div><div class="sg txt thm"><button data-m="oled" data-t="oled"></button><button data-m="dim" data-t="dimm"></button></div></div>
+    <div class="set"><div><b data-t="langT"></b></div><div class="sg txt" id="hLang"><button data-l="de">Deutsch</button><button data-l="en">English</button></div></div>
+    <div class="set"><div><b data-t="m_phone"></b><small data-t="md_phone"></small></div><button class="btn" id="hPhone3" data-t="phoneOpen"></button></div>
+   </div></div></section>
+   <section data-s="about"><div class="card" style="flex:1"><h2><span data-t="m_about"></span><span class="ac" id="aboutVer"></span></h2><div class="body">
+    <p class="lead" data-t="aboutLead"></p>
+    <div class="lab" data-t="installT"></div><ol class="steps"><li data-t="in1"></li><li data-t="in2"></li><li data-t="in3"></li></ol>
+    <div class="lab" data-t="runT"></div><ol class="steps"><li data-t="run1"></li><li data-t="run2"></li><li data-t="run3"></li></ol>
+    <p class="note" data-t="aboutSafe"></p>
+    <p><a class="btn" href="https://github.com/B1progame/mfs-pilot" target="_blank" rel="noopener noreferrer">github.com/B1progame/mfs-pilot</a></p>
+   </div></div></section>
+  </div>
  </div>
  <div class="page" id="pPlane">
   <div class="card"><h2><span data-t="profile"></span><span class="ac" id="prName"></span></h2><div class="body"><div class="lab" data-t="speeds"></div><div class="eng three" id="prSpeeds"></div><div class="lab" data-t="flapsGear"></div><div class="eng" id="prConf"></div><p class="note" id="prNote"></p></div></div>
@@ -420,8 +467,7 @@ const Q=new URLSearchParams(location.search), MOCK=Q.get("mock")==="1";
 const R2D=180/Math.PI, D2R=Math.PI/180;
 let LANG=Q.get("lang")||localStorage.getItem("mfsLang")||"de";
 /* ---------------- strings ---------------- */
-const STR={de:{start:"START",takeOver:"KI übernehmen",airHint:"Du bist in der Luft. Die KI kann jetzt übernehmen.",pHome:"Übersicht",pCockpit:"Cockpit",pPlane:"Flugzeug",pData:"Daten & Manuell",liveView:"Live-Ansicht",camNote:"Welche Kamera du siehst (z. B. Passagiersitz), stellst du im Spiel selbst ein.",curFlight:"Aktueller Flug",toFlight:"Zum Flug",lastFlights:"Letzte Flüge",noFlights:"Noch keine Flüge aufgezeichnet.",running:"läuft",incomplete:"unvollständig",aborted:"Abgebrochen",landed:"Gelandet",flightsN:"Flüge",profile:"Profil",speeds:"Geschwindigkeiten",flapsGear:"Klappen, Fahrwerk und Grenzen",canDo:"Was das Flugzeug kann",caps:"Erkannte Fähigkeiten",apModes:"Autopilot",liveValues:"Live-Werte",flightData:"Flugdaten",manualT:"Manuell",keys:"Tasten ans Spiel",aEnter:"Enter drücken (Ansage)",aAtc:"ATC-Fenster öffnen",keysNote:"Holt MSFS kurz nach vorne. Eine Taste wird nur gesendet, wenn das Spiel wirklich im Vordergrund ist.",aFlapsUp:"Klappen einfahren",aFlapsDown:"Klappen ausfahren",flapsNote:"Eine Stufe pro Klick. Die KI kann die Klappen in der nächsten Flugphase wieder selbst setzen.",radioLog:"Funk und Ansagen",atcLog:"Funkmenü",icLog:"Tastendrücke und Ansagen",sent:"Gesendet. Ergebnis siehe Protokoll.",noSim:"Kein Simulator verbunden.",demoNo:"Demo: es wird nichts an das Spiel gesendet.",failed:"Hat nicht geklappt.",yes:"Ja",no:"Nein",unknown:"-",generic:"Kein eigenes Profil für dieses Flugzeug, es gelten allgemeine Werte.",unverified:"Profilwerte sind noch nicht vollständig im Spiel geprüft.",noAc:"Noch kein Flugzeug erkannt.",style:"Kartenstil",
- lv_missing:"MSFS läuft nicht oder wurde nicht gefunden.",lv_minimized:"MSFS ist minimiert. Stelle das Spielfenster wieder her.",lv_covered:"MSFS ist verdeckt. Lege dieses Fenster neben das Spiel oder auf den zweiten Bildschirm.",lv_error:"Das Live-Bild ist gerade nicht verfügbar.",lv_wait:"Live-Bild wird geladen ...",lv_mock:"Demo: hier erscheint das Bild aus dem Spiel.",
+const STR={de:{start:"START",takeOver:"KI übernehmen",airHint:"Du bist in der Luft. Die KI kann jetzt übernehmen.",pHome:"Übersicht",pCockpit:"Cockpit",pPlane:"Flugzeug",pData:"Daten & Manuell",curFlight:"Aktueller Flug",toFlight:"Zum Flug",lastFlights:"Letzte Flüge",noFlights:"Noch keine Flüge aufgezeichnet.",running:"läuft",incomplete:"unvollständig",aborted:"Abgebrochen",landed:"Gelandet",flightsN:"Flüge",profile:"Profil",speeds:"Geschwindigkeiten",flapsGear:"Klappen, Fahrwerk und Grenzen",canDo:"Was das Flugzeug kann",caps:"Erkannte Fähigkeiten",apModes:"Autopilot",liveValues:"Live-Werte",flightData:"Flugdaten",manualT:"Manuell",keys:"Tasten ans Spiel",aEnter:"Enter drücken (Ansage)",aAtc:"ATC-Fenster öffnen",keysNote:"Holt MSFS kurz nach vorne. Eine Taste wird nur gesendet, wenn das Spiel wirklich im Vordergrund ist.",aFlapsUp:"Klappen einfahren",aFlapsDown:"Klappen ausfahren",flapsNote:"Eine Stufe pro Klick. Die KI kann die Klappen in der nächsten Flugphase wieder selbst setzen.",radioLog:"Funk und Ansagen",atcLog:"Funkmenü",icLog:"Tastendrücke und Ansagen",sent:"Gesendet. Ergebnis siehe Protokoll.",noSim:"Kein Simulator verbunden.",demoNo:"Demo: es wird nichts an das Spiel gesendet.",failed:"Hat nicht geklappt.",yes:"Ja",no:"Nein",unknown:"-",generic:"Kein eigenes Profil für dieses Flugzeug, es gelten allgemeine Werte.",unverified:"Profilwerte sind noch nicht vollständig im Spiel geprüft.",noAc:"Noch kein Flugzeug erkannt.",style:"Kartenstil",
  f:{vr:"Rotieren (VR)",v_climb:"Steigen",v_cruise:"Reise",v_app:"Anflug",v_ref:"Aufsetzen",v_flap_extend:"Klappen bis",v_stall_clean:"Strömungsabriss",v_taxi_kt:"Rollen",flap_detents:"Klappenstufen",flaps_takeoff:"Klappen Start",flaps_approach:"Klappen Anflug",flaps_landing:"Klappen Landung",retractable_gear:"Einziehfahrwerk",has_spoilers:"Störklappen",engines:"Triebwerke",max_bank_deg:"Max. Querlage",glide_deg:"Gleitwinkel",flare_height_ft:"Abfanghöhe",max_crosswind_kt:"Max. Seitenwind",pattern_altitude_agl_ft:"Platzrunde",
   ap_available:"Autopilot",autopilot:"Autopilot",gps_nav:"GPS-Navigation",apr:"Anflugmodus (APR)",ils_approach:"ILS-Anflug",autothrottle:"Schubregelung",multi_engine:"Mehrmotorig",fms_like:"Flugmanagement",atc_menu:"ATC-Menü",
   alt:"Höhe MSL",agl:"Höhe über Grund",ias:"IAS",gs:"Über Grund",vs:"Steigrate",hdg:"Kurs",pitch:"Längsneigung",bank:"Querneigung",thr:"Leistung",rpm:"Drehzahl",fuel:"Kraftstoff",flaps:"Klappen",gear:"Fahrwerk",lat:"Breite",lon:"Länge",trk:"Kurs über Grund",wind:"Wind",xtk:"Ablage Route",wpd:"Nächster Punkt",loc:"Localizer",gsl:"Gleitpfad",com:"COM1",xpdr:"Transponder",simrate:"Simrate",ground:"Am Boden",tAlt:"Zielhöhe",tVs:"Ziel-Steigrate",tHdg:"Zielkurs"},pause:"Pause",resume:"Weiter",stop:"Stopp",divert:"Notlandung",kill:"Notstopp",sure:"Wirklich?",pfd:"Primärdisplay",map:"Karte",prof:"Höhen- und Geschwindigkeitsprofil",mind:"Gedanken der KI",now:"Jetzt",why:"Warum",next:"Als Nächstes",focus:"Im Blick",checks:"Prüfungen",dec:"Entscheidungen",atc:"Funk",alr:"Meldungen",simrate:"Simulationsrate",auto:"Auto",manual:"Manuell",automax:"Auto-Maximum",
@@ -431,8 +477,7 @@ const STR={de:{start:"START",takeOver:"KI übernehmen",airHint:"Du bist in der L
  ph:{preflight:"Vorflug",engine_start:"Motorstart",taxi_out:"Rollen ab",takeoff:"Start",climb:"Steigflug",cruise:"Reiseflug",descent:"Sinkflug",approach:"Anflug",landing:"Landung",rollout:"Ausrollen",taxi_in:"Rollen an",shutdown:"Abstellen",done:"Fertig"},
  gear:"Fahrwerk",flaps:"Klappen",brk:"Bremse",park:"Feststeller",rpm:"Drehzahl",thr:"Leistung",flow:"Verbrauch",up:"EIN",down:"AUS",on:"AN",off:"AUS",wpt:"WPT",xtk:"XTK",
  reconnecting:"Verbindet neu ...",settings:"Darstellung",accent:"Akzentfarbe",oled:"OLED",dimm:"Gedimmt",free:"frei",goArounds:"Durchstarts",hdgBug:"HDG",tgt:"Ziel",details:"Details",st_waiting_sim:"Warte auf MSFS. Starte das Spiel und lade einen Flug.",st_connecting:"Verbinde mit MSFS ...",st_scanning:"Geladener Flug wird gescannt ...",st_ready:"Bereit. Drücke START.",st_no_plan:"Kein Flugplan gefunden. Lade einen Flug im Spiel.",st_complete:"Flug abgeschlossen. Lade den nächsten Flug im Spiel.",st_running:"Flug läuft",st_error:"Der Flug wurde beendet",st_default:"Status"},
- en:{start:"START",takeOver:"AI take over",airHint:"You are airborne. The AI can take over now.",pHome:"Home",pCockpit:"Cockpit",pPlane:"Aircraft",pData:"Data & manual",liveView:"Live view",camNote:"Which camera you see (e.g. a passenger seat) is chosen in the game itself.",curFlight:"Current flight",toFlight:"Go to flight",lastFlights:"Recent flights",noFlights:"No flights recorded yet.",running:"flying",incomplete:"incomplete",aborted:"Aborted",landed:"Landed",flightsN:"flights",profile:"Profile",speeds:"Speeds",flapsGear:"Flaps, gear and limits",canDo:"What the aircraft can do",caps:"Detected capabilities",apModes:"Autopilot",liveValues:"Live values",flightData:"Flight data",manualT:"Manual",keys:"Keys to the game",aEnter:"Press Enter (announcement)",aAtc:"Open ATC window",keysNote:"Brings MSFS to the front for a moment. A key is only sent when the game really is in the foreground.",aFlapsUp:"Retract flaps",aFlapsDown:"Extend flaps",flapsNote:"One step per click. The AI may set the flaps again in the next flight phase.",radioLog:"Radio and announcements",atcLog:"Radio menu",icLog:"Key presses and announcements",sent:"Sent. See the log for the result.",noSim:"No simulator connected.",demoNo:"Demo: nothing is sent to the game.",failed:"That did not work.",yes:"Yes",no:"No",unknown:"-",generic:"No profile for this aircraft, general values apply.",unverified:"Profile values are not fully verified in the game yet.",noAc:"No aircraft detected yet.",style:"Map style",
- lv_missing:"MSFS is not running or was not found.",lv_minimized:"MSFS is minimised. Restore the game window.",lv_covered:"MSFS is covered. Put this window next to the game or on a second screen.",lv_error:"The live picture is not available right now.",lv_wait:"Loading the live picture ...",lv_mock:"Demo: the picture from the game appears here.",
+ en:{start:"START",takeOver:"AI take over",airHint:"You are airborne. The AI can take over now.",pHome:"Home",pCockpit:"Cockpit",pPlane:"Aircraft",pData:"Data & manual",curFlight:"Current flight",toFlight:"Go to flight",lastFlights:"Recent flights",noFlights:"No flights recorded yet.",running:"flying",incomplete:"incomplete",aborted:"Aborted",landed:"Landed",flightsN:"flights",profile:"Profile",speeds:"Speeds",flapsGear:"Flaps, gear and limits",canDo:"What the aircraft can do",caps:"Detected capabilities",apModes:"Autopilot",liveValues:"Live values",flightData:"Flight data",manualT:"Manual",keys:"Keys to the game",aEnter:"Press Enter (announcement)",aAtc:"Open ATC window",keysNote:"Brings MSFS to the front for a moment. A key is only sent when the game really is in the foreground.",aFlapsUp:"Retract flaps",aFlapsDown:"Extend flaps",flapsNote:"One step per click. The AI may set the flaps again in the next flight phase.",radioLog:"Radio and announcements",atcLog:"Radio menu",icLog:"Key presses and announcements",sent:"Sent. See the log for the result.",noSim:"No simulator connected.",demoNo:"Demo: nothing is sent to the game.",failed:"That did not work.",yes:"Yes",no:"No",unknown:"-",generic:"No profile for this aircraft, general values apply.",unverified:"Profile values are not fully verified in the game yet.",noAc:"No aircraft detected yet.",style:"Map style",
  f:{vr:"Rotate (VR)",v_climb:"Climb",v_cruise:"Cruise",v_app:"Approach",v_ref:"Touchdown",v_flap_extend:"Flaps up to",v_stall_clean:"Stall",v_taxi_kt:"Taxi",flap_detents:"Flap steps",flaps_takeoff:"Takeoff flaps",flaps_approach:"Approach flaps",flaps_landing:"Landing flaps",retractable_gear:"Retractable gear",has_spoilers:"Spoilers",engines:"Engines",max_bank_deg:"Max bank",glide_deg:"Glide angle",flare_height_ft:"Flare height",max_crosswind_kt:"Max crosswind",pattern_altitude_agl_ft:"Pattern",
   ap_available:"Autopilot",autopilot:"Autopilot",gps_nav:"GPS navigation",apr:"Approach mode (APR)",ils_approach:"ILS approach",autothrottle:"Autothrottle",multi_engine:"Multi engine",fms_like:"Flight management",atc_menu:"ATC menu",
   alt:"Altitude MSL",agl:"Height above ground",ias:"IAS",gs:"Ground speed",vs:"Vertical speed",hdg:"Heading",pitch:"Pitch",bank:"Bank",thr:"Throttle",rpm:"RPM",fuel:"Fuel",flaps:"Flaps",gear:"Gear",lat:"Latitude",lon:"Longitude",trk:"Track",wind:"Wind",xtk:"Route offset",wpd:"Next point",loc:"Localizer",gsl:"Glide path",com:"COM1",xpdr:"Transponder",simrate:"Sim rate",ground:"On ground",tAlt:"Target altitude",tVs:"Target V/S",tHdg:"Target heading"},pause:"Pause",resume:"Resume",stop:"Stop",divert:"Emergency landing",kill:"Emergency stop",sure:"Sure?",pfd:"Primary display",map:"Map",prof:"Altitude and speed profile",mind:"AI mind",now:"Now",why:"Why",next:"Next",focus:"In focus",checks:"Checks",dec:"Decisions",atc:"Radio",alr:"Alerts",simrate:"Sim rate",auto:"Auto",manual:"Manual",automax:"Auto maximum",
@@ -442,6 +487,8 @@ const STR={de:{start:"START",takeOver:"KI übernehmen",airHint:"Du bist in der L
  ph:{preflight:"Preflight",engine_start:"Engine start",taxi_out:"Taxi out",takeoff:"Takeoff",climb:"Climb",cruise:"Cruise",descent:"Descent",approach:"Approach",landing:"Landing",rollout:"Rollout",taxi_in:"Taxi in",shutdown:"Shutdown",done:"Done"},
  gear:"Gear",flaps:"Flaps",brk:"Brakes",park:"Park brake",rpm:"RPM",thr:"Throttle",flow:"Flow",up:"UP",down:"DOWN",on:"ON",off:"OFF",wpt:"WPT",xtk:"XTK",
  reconnecting:"Reconnecting ...",settings:"Appearance",accent:"Accent colour",oled:"OLED",dimm:"Dim",free:"free",goArounds:"Go-arounds",hdgBug:"HDG",tgt:"Target",details:"Details",st_waiting_sim:"Waiting for MSFS. Start the game and load into a flight.",st_connecting:"Connecting to MSFS ...",st_scanning:"Scanning the loaded flight ...",st_ready:"Ready. Press START.",st_no_plan:"No flight plan found. Load a flight in the game.",st_complete:"Flight complete. Load the next flight in the game.",st_running:"Flying",st_error:"The flight ended",st_default:"Status"}};
+Object.assign(STR.de,{"m_overview":"Übersicht","md_overview":"Status und letzte Flüge","m_routes":"Flugrouten","md_routes":"Deine aufgezeichneten Wege","m_phone":"Handy verbinden","md_phone":"Flug am Handy sehen und steuern","m_settings":"Einstellungen","md_settings":"Farbe, Darstellung, Sprache","m_about":"Über","md_about":"Version, Installation, GitHub","welcome":"Willkommen an Bord","ready":"Bereit zum Flug","phoneBtn":"Handy verbinden","sFlights":"Flüge","sHours":"Flugzeit","sDist":"Strecke","sEarned":"Verdient im Simulator","noRoutes":"Noch keine Route aufgezeichnet. Nach deinem ersten Flug erscheint sie hier.","langT":"Sprache","phLead":"Sieh deinen Flug auf dem Handy oder Tablet und steuere ihn von dort. Eine App brauchst du nicht.","ph1":"Handy-Steuerung öffnen und einschalten.","ph2":"Den QR-Code mit der Handy-Kamera scannen.","ph3":"Die Seite öffnet sich im Browser und verbindet sich. Ohne Kamera: Link oder Schlüssel dort einfügen.","ph4":"Weitere Geräte fügst du im selben Fenster mit „Gerät hinzufügen“ hinzu.","phoneOpen":"Handy-Steuerung öffnen","phonePage":"Handy-Seite","phRelay":"Die Verbindung läuft verschlüsselt (AES-256) über einen öffentlichen MQTT-Vermittler. Er sieht IP-Adresse und Zeitpunkte, aber nicht den Inhalt. Wer den QR-Code oder Schlüssel hat, kann deinen Flug steuern.","aboutLead":"MFS Pilot ist ein Autopilot für den Microsoft Flight Simulator 2024. Du wählst den Flug im Spiel und drückst START. Der Pilot versucht den Rest: Motorstart, Funk, Rollen, Start, Reiseflug, Anflug, Landung und Parken.","installT":"Installieren","in1":"Von der GitHub-Seite unter Releases die Datei MFS-Pilot-Setup herunterladen und ausführen.","in2":"Die Installation ist nicht signiert: bei der SmartScreen-Warnung „Weitere Informationen“ und „Trotzdem ausführen“ wählen.","in3":"Meldet die App, dass SimConnect fehlt, das MSFS 2024 SDK über den Entwicklermodus installieren.","runT":"Erster Flug","run1":"MSFS 2024 starten (Fenster oder randlos) und einen Flug mit Flugplan laden.","run2":"Im Spiel B drücken, um den Höhenmesser einzustellen.","run3":"Auf „Verbunden“ warten, Simrate 1x, START drücken.","aboutSafe":"Beta: im echten Spiel ist bisher nur die Cessna 172 G1000 erprobt. Strg+Alt+K oder F12 stoppt sofort. Nur für die Simulation."});
+Object.assign(STR.en,{"m_overview":"Overview","md_overview":"Status and recent flights","m_routes":"Flight paths","md_routes":"The routes you recorded","m_phone":"Connect phone","md_phone":"See and steer from your phone","m_settings":"Settings","md_settings":"Colour, appearance, language","m_about":"About","md_about":"Version, install, GitHub","welcome":"Welcome aboard","ready":"Ready to fly","phoneBtn":"Connect phone","sFlights":"Flights","sHours":"Flight time","sDist":"Distance","sEarned":"Earned in the sim","noRoutes":"No path recorded yet. It appears here after your first flight.","langT":"Language","phLead":"See your flight on a phone or tablet and steer it from there. No app needed.","ph1":"Open phone control and switch it on.","ph2":"Scan the QR code with the phone camera.","ph3":"The page opens in the browser and connects. No camera: paste the link or key there.","ph4":"Add more devices in the same window with “Add device”.","phoneOpen":"Open phone control","phonePage":"Phone page","phRelay":"The connection is encrypted (AES-256) and relayed through a public MQTT broker. It sees IP address and timing, not the content. Anyone with the QR code or key can steer your flight.","aboutLead":"MFS Pilot is an autopilot for Microsoft Flight Simulator 2024. You pick the flight in the game and press START. The pilot tries the rest: engine start, radio, taxi, takeoff, cruise, approach, landing and parking.","installT":"Install","in1":"Download MFS-Pilot-Setup from Releases on the GitHub page and run it.","in2":"The installer is not signed: at the SmartScreen warning choose “More info”, then “Run anyway”.","in3":"If the app reports that SimConnect is missing, install the MSFS 2024 SDK from developer mode.","runT":"First flight","run1":"Start MSFS 2024 (windowed or borderless) and load a flight with a flight plan.","run2":"Press B in the game to set the altimeter.","run3":"Wait for “Connected”, set the sim rate to 1x, press START.","aboutSafe":"Beta: only the Cessna 172 G1000 has been tried in the real game. Ctrl+Alt+K or F12 stops at once. For simulation only."});
 const T=k=>(STR[LANG]&&STR[LANG][k])||STR.de[k]||k;
 const PH=["preflight","engine_start","taxi_out","takeoff","climb","cruise","descent","approach","landing","rollout","taxi_in","shutdown"];
 const phName=k=>(STR[LANG].ph[k]||STR.de.ph[k]||k||"-");
@@ -676,7 +723,9 @@ $("bPause").onclick=()=>send(V.sn.paused?"resume":"pause");
 /* "force" only skips the session's "that flight was just flown" check */
 const startFlight=()=>send("start_flight",V.air||V.status==="complete"?"force":undefined);
 $("bStart").onclick=startFlight;
-$("lang").onclick=()=>{LANG=LANG==="de"?"en":"de";localStorage.setItem("mfsLang",LANG);applyLang();S.dirty=1;lastLogSig();update();};
+const setLang=l=>{LANG=l;localStorage.setItem("mfsLang",LANG);applyLang();S.dirty=1;lastLogSig();update();};
+$("lang").onclick=()=>setLang(LANG==="de"?"en":"de");
+$("hLang").addEventListener("click",e=>{const b=e.target.closest("button");if(b)setLang(b.dataset.l);});
 function lastLogSig(){["mNext","mFocus","mChecks","log"].forEach(i=>{$(i)._s=null;});$("bPause")._s=null;}
 /* overlay */
 function renderOverlay(){
@@ -939,7 +988,7 @@ function planLen(){const r=V.route;if(r.wps.length<1)return Math.max(10,S.cumTot
 /* ---------------- frame loop ---------------- */
 let lastT=0,raf=0;
 function frame(now){raf=0;if(document.hidden)return;
-  if(now-lastT>=30){const dt=Math.min(.1,(now-lastT)/1000||.033);lastT=now;smooth(dt);tickTw(dt);if(PG.page==="cockpit"){drawPFD();if(!PG.mapLive)drawMap();drawProf();}}
+  if(now-lastT>=30){const dt=Math.min(.1,(now-lastT)/1000||.033);lastT=now;smooth(dt);tickTw(dt);if(PG.page==="cockpit"){drawPFD();drawMap();drawProf();}}
   raf=requestAnimationFrame(frame);}
 function kick(){if(!raf&&!document.hidden)raf=requestAnimationFrame(frame);}
 document.addEventListener("visibilitychange",kick);
@@ -1079,7 +1128,7 @@ function mockStart(){
 /* ---------------- boot ---------------- */
 
 /* ---------------- pages ---------------- */
-const PG={page:"home",mapLive:false,flights:null,ac:null,acKey:null,logs:null,prev:undefined,man:""};
+const PG={page:"home",off:null,back:"",home:null,sec:"overview",ac:null,acKey:null,logs:null,prev:undefined,man:""};
 const F=k=>(STR[LANG].f&&STR[LANG].f[k])||STR.de.f[k]||k;
 const getJ=u=>fetch(u,{cache:"no-store"}).then(r=>{if(!r.ok)throw 0;return r.json();});
 const yn=v=>v==null?"-":v?T("yes"):T("no");
@@ -1092,20 +1141,51 @@ function setPage(p){if(!["home","cockpit","plane","data"].includes(p))p="home";P
   document.querySelectorAll("#nav button").forEach(b=>{const on=b.dataset.p===p;b.classList.toggle("on",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
   requestAnimationFrame(()=>slide($("nav")));refreshPage();renderPages();}
 function refreshPage(){
-  if(PG.page==="home"){if(MOCK){PG.flights=mockFlights();renderPages();}else getJ("/api/flights").then(j=>{PG.flights=j.flights;renderPages();}).catch(()=>{});}
+  if(PG.page==="home"){if(MOCK){PG.home=mockHome();renderPages();}else getJ("/api/flights").then(j=>{PG.home=j;renderPages();}).catch(()=>{});}
   if(PG.page==="plane"){const key=V.acft||"";PG.acKey=key;if(MOCK){PG.ac=mockAircraft();renderPages();}else getJ("/api/aircraft").then(j=>{PG.ac=j;renderPages();}).catch(()=>{});}
   if(PG.page==="data"){if(MOCK){PG.logs={atc:[{t:"21:50:05",text:"1  Rollfreigabe anfordern   2  Flugplan bestätigen"}],intercom:[{t:"21:50:15",text:"Enter sent to Microsoft Flight Simulator 2024"}]};renderPages();}else getJ("/api/logs").then(j=>{PG.logs=j;renderPages();}).catch(()=>{});}
 }
-function mockFlights(){const n=Date.now()/1000;return[{wall:n-600,origin:"EDNY",destination:"LSZH",aircraft:"Cessna 172 Skyhawk",duration_s:1460,result:"ok",grade:"A",sink_fpm:117},{wall:n-90000,origin:"LFCG",destination:"LFMR",aircraft:"Cessna 172 Skyhawk",duration_s:386,result:"failed",reason:"takeoff timeout"},{wall:n-176000,origin:"LIPH",destination:"LF0621",aircraft:"Cessna 172 Skyhawk",duration_s:0,result:"failed",reason:"weather no-go: arrival runway too short"}];}
+function mockHome(){const n=Date.now()/1000,f=(o)=>Object.assign({aircraft:"Cessna 172 Skyhawk",distance_nm:0,duration_s:0},o);
+  const line=(a,b,c,d,w)=>Array.from({length:60},(_,i)=>{const t=i/59;return[a+(c-a)*t+Math.sin(t*3.1416)*w,b+(d-b)*t];});
+  const fl=[f({wall:n-600,origin:"EDNY",destination:"LSZH",duration_s:1460,result:"ok",grade:"A",distance_nm:42.6,path:line(47.67,9.51,47.46,8.55,.08)}),f({wall:n-90000,origin:"LFCG",destination:"LFMR",duration_s:386,result:"failed",reason:"takeoff timeout",distance_nm:6.1,path:line(43.0,1.1,43.04,1.24,.02)}),f({wall:n-176000,origin:"LIPH",destination:"LF0621",result:"failed",reason:"weather no-go: arrival runway too short"})];
+  return{flights:fl,routes:fl.filter(x=>x.path),totals:{flights:2,seconds:1846,distance_nm:48.7},earned:null,version:"demo"};}
 function mockAircraft(){return{title:"Cessna 172",generic:false,profile:{name:"Cessna 172 Skyhawk (G1000 NXi / steam)",engines:1,vr:55,v_climb:74,v_cruise:110,v_app:65,v_ref:62,v_flap_extend:110,v_stall_clean:48,v_taxi_kt:8,flaps_takeoff:0,flaps_approach:.5,flaps_landing:1,retractable_gear:false,flap_detents:4,max_bank_deg:25,glide_deg:3,flare_height_ft:15,max_crosswind_kt:15,pattern_altitude_agl_ft:1000,verified:false}};}
+const stamp=w=>{const d=new Date(w*1000),loc=LANG==="de"?"de-DE":"en-GB";return d.toLocaleDateString(loc,{day:"2-digit",month:"2-digit"})+" "+d.toLocaleTimeString(loc,{hour:"2-digit",minute:"2-digit"});};
+/* outline of one flight: equal scale in both directions, north up */
+function routeSvg(p){
+  const k=Math.cos(p[0][0]*D2R),x=p.map(q=>q[1]*k),y=p.map(q=>-q[0]);
+  const x0=Math.min(...x),x1=Math.max(...x),y0=Math.min(...y),y1=Math.max(...y),sc=Math.min(260/Math.max(x1-x0,1e-4),130/Math.max(y1-y0,1e-4));
+  const pt=i=>[(150+(x[i]-(x0+x1)/2)*sc).toFixed(1),(85+(y[i]-(y0+y1)/2)*sc).toFixed(1)];
+  const a=pt(0),b=pt(p.length-1);
+  return'<svg viewBox="0 0 300 170" aria-hidden="true"><polyline class="ln" points="'+p.map((_,i)=>pt(i).join(",")).join(" ")+'"/><circle class="a" cx="'+a[0]+'" cy="'+a[1]+'" r="4.5"/><circle class="b" cx="'+b[0]+'" cy="'+b[1]+'" r="4.5"/></svg>';
+}
+function renderRoutes(list){
+  const el=$("routes");sigSet(el,LANG+JSON.stringify(list.map(f=>[f.wall,f.distance_nm])),()=>{el.textContent="";
+    if(!list.length){const p=document.createElement("div");p.className="empty";p.textContent=T("noRoutes");el.appendChild(p);return;}
+    list.forEach(f=>{if(!f.path||f.path.length<2)return;const g=document.createElement("figure");g.innerHTML=routeSvg(f.path)+"<figcaption><b></b><small></small></figcaption>";
+      g.querySelector("b").textContent=(f.origin||"?")+" \u2013 "+(f.destination||"?");g.querySelector("small").textContent=stamp(f.wall)+" \u00b7 "+fmt(f.distance_nm,1)+" "+T("nm")+" \u00b7 "+dur(f.duration_s||0);el.appendChild(g);});});
+}
+function homeSection(k){PG.sec=k;document.querySelectorAll("#hmenu button").forEach(b=>b.classList.toggle("on",b.dataset.s===k));
+  document.querySelectorAll(".hmain>section").forEach(x=>x.classList.toggle("on",x.dataset.s===k));slideAll();}
+/* without a simulator there is only the home screen: no top bar, no sim rate bar */
+function chrome(){
+  const off=!V.live&&!(S.online&&V.status==="running");if(off===PG.off)return;
+  const first=PG.off===null;PG.off=off;document.body.classList.toggle("offline",off);
+  if(off){PG.back=PG.page;if(PG.page!=="home")setPage("home");}
+  else if(!first&&PG.back&&PG.back!=="home"){const p=PG.back;PG.back="";setPage(p);}
+}
 function renderHome(){
   const st=V.status,r=V.route,sm=(V.scan&&V.scan.summary)||{},from=r.from||sm.origin,to=r.to||sm.destination;
-  const hr=$("hRoute");sigSet(hr,from+"|"+to,()=>{hr.innerHTML=from?'<span></span><svg class="i" viewBox="0 0 24 24"><path d="M4 12h15M14 7l5 5-5 5"/></svg><span></span>':"";if(from){hr.firstChild.textContent=from;hr.lastChild.textContent=to||"----";}});
+  const hr=$("hRoute");sigSet(hr,[from,to,!from&&V.live,LANG].join("|"),()=>{hr.innerHTML=from?'<span></span><svg class="i" viewBox="0 0 24 24"><path d="M4 12h15M14 7l5 5-5 5"/></svg><span></span>':"";if(from){hr.firstChild.textContent=from;hr.lastChild.textContent=to||"----";}else hr.textContent=T(V.live?"ready":"welcome");});
   setText($("hMsg"),V.air?T("airHint"):V.live?(T("st_"+st)!=="st_"+st?T("st_"+st):T("idleSub")):T("st_waiting_sim"));
-  const pill=$("hState");pill.className="pill "+(V.live?"on":"");sigSet(pill,(V.live?1:0)+"|"+st+LANG,()=>{pill.innerHTML="<i></i><span></span>";pill.lastChild.textContent=V.live?(st==="running"?T("running"):T("connected")):T("offline");});
+  $("hGo").hidden=!V.live;
+  const pill=$("hState");pill.className="pill "+(V.live?"on":"");hr.classList.toggle("greet",!from);sigSet(pill,(V.live?1:0)+"|"+st+LANG,()=>{pill.innerHTML="<i></i><span></span>";pill.lastChild.textContent=V.live?(st==="running"?T("running"):T("connected")):T("offline");});
   const sc=V.scan||{},tk=$("hTake");tk.hidden=!V.air;tk.disabled=!(MOCK||sc.found);$("hGo").classList.toggle("pri",!V.air);
-  const fl=PG.flights,ul=$("flights");if(!fl)return;
-  setText($("hCount"),fl.length?fl.length+" "+T("flightsN"):"");
+  const hd=PG.home,ul=$("flights");if(!hd)return;
+  const fl=hd.flights||[],tot=hd.totals||{};
+  cells("hStats",[[T("sFlights"),fmt(tot.flights||0)],[T("sHours"),fmt((tot.seconds||0)/3600,1)+" h"],[T("sDist"),fmt(tot.distance_nm||0,0)+" "+T("nm")],...(hd.earned!=null?[[T("sEarned"),fmt(hd.earned)+" Cr"]]:[])]);
+  const ver=hd.version?"Version "+hd.version:"";setText($("hVer"),ver);setText($("aboutVer"),ver);
+  renderRoutes(hd.routes||[]);
   sigSet(ul,LANG+JSON.stringify(fl),()=>{ul.textContent="";
     if(!fl.length){const p=document.createElement("li");p.className="empty";p.textContent=T("noFlights");ul.appendChild(p);return;}
     fl.forEach(f=>{const li=document.createElement("li");li.innerHTML='<time></time><div style="min-width:0"><div class="r"><span></span><svg class="i" viewBox="0 0 24 24"><path d="M4 12h15M14 7l5 5-5 5"/></svg><span></span></div><small></small></div><span class="d"></span><span class="chip"></span>';
@@ -1171,32 +1251,17 @@ function renderData(){
     rows.slice().reverse().forEach(r=>{const d=document.createElement("div");d.innerHTML="<time></time><span></span>";d.firstChild.textContent=r.t;d.lastChild.textContent=r.text;el.appendChild(d);});});});
 }
 function renderPages(){
+  chrome();
   if(S.snap){if(PG.prev!==undefined&&PG.prev!=="running"&&V.status==="running"&&PG.page==="home")setPage("cockpit");
     if(PG.prev!==undefined&&PG.prev!==V.status&&PG.page==="home"){PG.prev=V.status;refreshPage();}PG.prev=V.status;}
   if(PG.page==="home")renderHome();else if(PG.page==="plane"){if(PG.acKey!==(V.acft||""))refreshPage();renderPlane();}else if(PG.page==="data")renderData();
 }
-function pagesLang(){["flights","lgAtc","lgIc","hState"].forEach(i=>{$(i)._s=null;});paintHints();}
-/* live view: fetch single frames only while a live panel is on screen */
-const LV={state:"wait",url:"",busy:false};
-const liveBox=()=>document.hidden?null:PG.page==="home"?$("liveHome"):(PG.page==="cockpit"&&PG.mapLive)?$("liveMap"):null;
-function paintHints(){["liveHome","liveMap"].forEach(i=>{const b=$(i);setText(b.querySelector(".lhint span"),T("lv_"+LV.state));b.classList.toggle("has",LV.state==="ok"&&!!LV.url);});}
-function showFrame(state,blob){LV.state=state;
-  if(blob){const old=LV.url;LV.url=URL.createObjectURL(blob);const b=liveBox();if(b)b.querySelector("img").src=LV.url;if(old)setTimeout(()=>URL.revokeObjectURL(old),500);}
-  paintHints();}
-function livePoll(){
-  let wait=400;const b=liveBox();
-  const next=ms=>setTimeout(livePoll,ms);
-  if(!b){next(wait);return;}
-  if(MOCK){showFrame("mock");next(1000);return;}
-  fetch("/api/live.jpg",{cache:"no-store"}).then(r=>{const st=r.headers.get("X-Live-State")||"error";
-    if(r.status===200)return r.blob().then(x=>{showFrame(st,x);next(30);});
-    showFrame(st==="ok"?"error":st);next(1200);}).catch(()=>{showFrame("error");next(2000);});
-}
+function pagesLang(){["flights","routes","lgAtc","lgIc","hState","hRoute"].forEach(i=>{$(i)._s=null;});document.querySelectorAll("#hLang button").forEach(b=>b.classList.toggle("on",b.dataset.l===LANG));}
 $("nav").addEventListener("click",e=>{const b=e.target.closest("button");if(b)setPage(b.dataset.p);});
 $("hTake").onclick=()=>{startFlight();S.dismissed=false;setPage("cockpit");};
+$("hmenu").addEventListener("click",e=>{const b=e.target.closest("button");if(b)homeSection(b.dataset.s);});
+["hPhone","hPhone2","hPhone3"].forEach(i=>{$(i).onclick=()=>$("phOpen").click();});
 $("hGo").onclick=()=>{S.dismissed=false;setPage("cockpit");renderOverlay();};
-$("mview").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;PG.mapLive=b.dataset.v==="live";
-  document.querySelectorAll("#mview button").forEach(x=>x.classList.toggle("on",x===b));$("mapBox").classList.toggle("liveon",PG.mapLive);if(PG.mapLive)setText($("mapSub"),"");slide($("mview"));});
 document.querySelectorAll(".manual [data-a]").forEach(btn=>btn.addEventListener("click",()=>{
   const action=btn.dataset.a,done=k=>{PG.man=k;renderPages();};
   if(MOCK){done("demoNo");return;}
@@ -1209,7 +1274,7 @@ setInterval(()=>{if(!document.hidden&&PG.page==="home")refreshPage();},15000);
 /* sliding glass indicators */
 function slide(el,sel){if(!el)return;let ind=el._ind;if(!ind){ind=el._ind=document.createElement("i");ind.className="ind";el.insertBefore(ind,el.firstChild);}
   const b=el.querySelector(sel||"button.on");if(!b){ind.style.width="0";return;}ind.style.left=b.offsetLeft+"px";ind.style.width=b.offsetWidth+"px";}
-function slideAll(){slide($("rates"));slide($("rmode"));slide($("rmax"));slide($("tabs"));slide($("nav"));slide($("mview"));}
+function slideAll(){slide($("rates"));slide($("rmode"));slide($("rmax"));slide($("tabs"));slide($("nav"));slide($("hLang"));document.querySelectorAll(".thm").forEach(x=>slide(x));}
 new ResizeObserver(()=>slideAll()).observe($("rate"));
 document.addEventListener("visibilitychange",()=>document.body.classList.toggle("hid",document.hidden));
 setInterval(()=>{if(!document.hidden)slideAll();},400);
@@ -1218,11 +1283,11 @@ setInterval(()=>{if(!document.hidden)slideAll();},400);
 document.body.appendChild($("pop"));
 const ACCENTS={teal:["#4fd1c5","79,209,197"],blue:["#5aa2ff","90,162,255"],violet:["#a78bfa","167,139,250"],amber:["#ffb347","255,179,71"],green:["#6fe08d","111,224,141"]};
 function applyAccent(n){const a=ACCENTS[n]||ACCENTS.teal;const r=document.documentElement.style;r.setProperty("--accent",a[0]);r.setProperty("--acrgb",a[1]);AC=a[0];ACRGB=a[1];try{localStorage.setItem("mfsAccent",n);}catch(_){}
-  document.querySelectorAll("#swatches button").forEach(b=>b.classList.toggle("on",b.dataset.a===n));}
+  document.querySelectorAll(".swatches button").forEach(b=>b.classList.toggle("on",b.dataset.a===n));}
 function applyTheme(m){document.documentElement.classList.toggle("dim",m==="dim");try{localStorage.setItem("mfsTheme",m);}catch(_){}
-  document.querySelectorAll("#thm button").forEach(b=>b.classList.toggle("on",b.dataset.m===m));slide($("thm"));}
-Object.keys(ACCENTS).forEach(n=>{const b=document.createElement("button");b.dataset.a=n;b.title=n;b.style.background=ACCENTS[n][0];b.setAttribute("aria-label",n);b.onclick=()=>applyAccent(n);$("swatches").appendChild(b);});
-$("thm").addEventListener("click",e=>{const b=e.target.closest("button");if(b)applyTheme(b.dataset.m);});
+  document.querySelectorAll(".thm button").forEach(b=>b.classList.toggle("on",b.dataset.m===m));document.querySelectorAll(".thm").forEach(x=>slide(x));}
+document.querySelectorAll(".swatches").forEach(box=>Object.keys(ACCENTS).forEach(n=>{const b=document.createElement("button");b.dataset.a=n;b.title=n;b.style.background=ACCENTS[n][0];b.setAttribute("aria-label",n);b.onclick=()=>applyAccent(n);box.appendChild(b);}));
+document.querySelectorAll(".thm").forEach(x=>x.addEventListener("click",e=>{const b=e.target.closest("button");if(b)applyTheme(b.dataset.m);}));
 $("bSet").onclick=e=>{e.stopPropagation();const o=$("pop").classList.toggle("show");if(o)requestAnimationFrame(()=>slide($("thm")));};
 document.addEventListener("click",e=>{if(!e.target.closest("#pop"))$("pop").classList.remove("show");});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")$("pop").classList.remove("show");});
@@ -1230,7 +1295,7 @@ let _a="teal",_t="oled";try{_a=localStorage.getItem("mfsAccent")||"teal";_t=loca
 applyAccent(_a);applyTheme(_t);
 applyLang();requestAnimationFrame(slideAll);
 if(MOCK)mockStart();else connect();
-rebuild();setPage(Q.get("page")||"home");update();window.READY=1;kick();livePoll();
+rebuild();setPage(Q.get("page")||"home");update();window.READY=1;kick();
 </script>
 <style>
 #phDlg{width:min(460px,calc(100vw - 32px));border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:20px 22px;color:var(--tx);background:#101217;box-shadow:0 24px 60px rgba(0,0,0,.6)}

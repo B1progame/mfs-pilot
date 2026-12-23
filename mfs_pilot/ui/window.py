@@ -97,6 +97,21 @@ def is_foreground(win: WindowInfo) -> bool:
     return win32gui.GetForegroundWindow() == win.hwnd
 
 
+def is_covered(win) -> bool:
+    """True when something else lies over most of the game window (a screen grab would show that)."""
+    import win32con  # type: ignore
+    import win32gui  # type: ignore
+    hits = 0
+    grid = (0.04, 0.27, 0.5, 0.73, 0.96)
+    for fy in grid:
+        for fx in grid:
+            x, y = win.to_screen(fx * (win.width - 1), fy * (win.height - 1))
+            h = win32gui.WindowFromPoint((x, y))
+            if h and win32gui.GetAncestor(h, win32con.GA_ROOT) == win.hwnd:
+                hits += 1
+    return hits < 0.9 * len(grid) ** 2    # share of probe points that must hit the game
+
+
 class MsfsCapture:
     """Captures the client area of the MSFS window with mss. Returns BGR numpy arrays."""
 
