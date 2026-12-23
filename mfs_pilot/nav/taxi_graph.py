@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
+from .. import geo
 from ..geo import R_EARTH_M, bearing_deg, distance_m, to_local, wrap180
 
 LatLon = Tuple[float, float]
@@ -429,13 +430,17 @@ class TaxiGraph:
         return r[0] if r else None
 
     def route_to_runway(self, start: Union[int, LatLon], ident: str, line_up: bool = False) -> List[int]:
-        """Route to the hold-short node of runway end ``ident`` (best cost). With ``line_up`` the
+        """Route to the hold-short node of runway end ``ident`` (the one at the threshold). With ``line_up`` the
         route continues onto the runway entry node. Falls back to the node nearest the threshold
         if the airport has no associated hold-short nodes. [] if unreachable/unknown."""
         ident = norm_name(ident)
         holds = self.runway_holds.get(ident, [])
         if holds:
-            r = self.route(start, holds)
+            # full length: the hold point at the runway end, not an intersection half way (the game's
+            # missions want that one too); any other hold only if the end one cannot be reached
+            rw = self.runways[ident]
+            end = min(holds, key=lambda i: geo.distance_m(rw["lat"], rw["lon"], self.nodes[i].lat, self.nodes[i].lon))
+            r = self.route(start, [end]) or self.route(start, holds)
         else:
             e = self.runway_entry(ident)
             r = self.route(start, e) if e is not None else []

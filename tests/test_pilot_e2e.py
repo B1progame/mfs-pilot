@@ -131,7 +131,7 @@ def test_rate_policy_cruise_and_limits():
     p = RatePolicy(max_rate=4.0)
     assert p.target(_air(), Phase.CRUISE, ap_engaged=True, hand_fly=False, time_to_tod_s=5000) == 4.0
     p = RatePolicy(max_rate=4.0)
-    assert p.target(_air(), Phase.CLIMB, ap_engaged=True, hand_fly=False) == 1.0
+    assert p.target(_air(), Phase.CLIMB, ap_engaged=True, hand_fly=False) == 4.0      # climbing on the autopilot: up to 4x
     assert p.target(_air(on_ground=True, alt_agl_ft=0), Phase.CRUISE, ap_engaged=True, hand_fly=False) == 1.0
     assert p.target(_air(alt_agl_ft=1500), Phase.CRUISE, ap_engaged=True, hand_fly=False) == 1.0
     assert p.target(_air(bank_deg=15), Phase.CRUISE, ap_engaged=True, hand_fly=False) == 1.0

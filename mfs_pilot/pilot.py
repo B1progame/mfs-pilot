@@ -153,7 +153,7 @@ class RatePolicy:
                urgent: bool = False) -> float:
         want = 1.0
         bank_lim, yaw_lim = (15.0, 3.0) if ap_engaged else (5.0, self.max_turn_rate_dps)
-        sinking = phase == Phase.DESCENT and ap_engaged
+        sinking = phase in (Phase.CLIMB, Phase.DESCENT) and ap_engaged     # climbing and sinking: up to 4x
         ok = ((phase == Phase.CRUISE or sinking) and not urgent and not st.on_ground
               and st.alt_agl_ft >= self.low_agl_ft and abs(st.bank_deg) < bank_lim
               and abs(st.vs_fpm) < (1800.0 if sinking else 1000.0) and not turn_pending
@@ -1311,7 +1311,7 @@ class Pilot:
             urgent = self.engine_out or self.diverting or st.t < self._rate_urgent_until
             if ctx["taxi_fast"] and not urgent:
                 eff = 2.0
-            elif not (self.phase == Phase.CRUISE or (self.phase == Phase.DESCENT and ctx["ap_engaged"])) or urgent:
+            elif not (self.phase == Phase.CRUISE or (self.phase in (Phase.CLIMB, Phase.DESCENT) and ctx["ap_engaged"])) or urgent:
                 eff = 1.0
                 pol.force_one(st.t)
             else:

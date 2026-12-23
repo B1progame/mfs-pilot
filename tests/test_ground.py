@@ -60,3 +60,18 @@ def test_taxi_steering_does_not_swing_up_when_the_game_answers_late():
         if n > 40:
             worst = max(worst, abs((hdg + 180) % 360 - 180))
     assert worst < 12.0, math.floor(worst)
+
+
+def test_taxi_goes_to_the_hold_point_at_the_runway_end_not_to_an_intersection():
+    from mfs_pilot.nav.taxi_graph import TaxiGraph
+    from mfs_pilot.geo import offset
+
+    g = TaxiGraph("19AZ")
+    at = lambda north, west: offset(*offset(34.6, -111.86, 0.0, north), 270.0, west)
+    for i, (n, w, ptype) in enumerate([(600, 37, 1), (290, 31, 5), (30, 35, 1), (26, 9, 5)]):
+        g.add_node(*at(n, w), node_id=i, ptype=ptype)
+    for a, b in [(0, 1), (1, 2), (2, 3)]:
+        g.add_edge(a, b, "B")
+    g.add_runway("35", 34.6, -111.86, 0.0, 990.0, 19.0)
+    g.finalize()
+    assert g.route_to_runway(0, "35")[-1] == 3
