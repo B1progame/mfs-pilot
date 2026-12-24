@@ -1,5 +1,7 @@
 pub mod ctrl;
+pub mod divert;
 pub mod geo;
+pub mod nav;
 pub mod pid;
 pub mod profile;
 pub mod sim;
