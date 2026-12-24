@@ -170,8 +170,14 @@ fn download(rel: &Release, dir: &Path) -> Result<PathBuf, String> {
 }
 
 /// One check; returns how long to wait before the next one.
-fn check(app: &AppHandle, sh: &Arc<Shared>) -> Duration {
-    if !enabled(app) {
+fn check(app: &AppHandle, sh: &Arc<Shared>, manual: bool) -> Duration {
+    // the button in the settings asks even with automatic updates switched off, and gets an answer
+    let tell = |m: &str| {
+        if manual {
+            notice(app, m);
+        }
+    };
+    if !manual && !enabled(app) {
         return CHECK_EVERY;
     }
     let log = |m: String| push_log(app, sh, format!("Update: {m}"));
@@ -182,32 +188,40 @@ fn check(app: &AppHandle, sh: &Arc<Shared>) -> Duration {
         Ok(v) => v,
         Err(e) => {
             log(format!("Pruefung fehlgeschlagen: {e}"));
+            tell("Update-Prüfung fehlgeschlagen. Ist das Internet erreichbar?");
             return CHECK_EVERY;
         }
     };
-    let Some(rel) = pick(&list, current) else { return CHECK_EVERY };
+    let Some(rel) = pick(&list, current) else {
+        tell(&format!("Du hast die neueste Version ({}).", env!("CARGO_PKG_VERSION")));
+        return CHECK_EVERY;
+    };
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let s = settings(app);
-    if s["tried"].as_str() == Some(rel.version.as_str())
+    if !manual
+        && s["tried"].as_str() == Some(rel.version.as_str())
         && now.saturating_sub(s["tried_at"].as_u64().unwrap_or(0)) < RETRY_SAME_AFTER
     {
         return CHECK_EVERY;
     }
     if busy(sh) {
+        tell(&format!("Version {} ist da. Sie wird nach dem Flug installiert.", rel.version));
         return BUSY_RETRY;
     }
+    tell(&format!("Version {} wird heruntergeladen ...", rel.version));
     let Ok(cache) = app.path().app_cache_dir() else { return CHECK_EVERY };
     let setup = match download(&rel, &cache.join("update")) {
         Ok(p) => p,
         Err(e) => {
             log(e);
+            tell("Download fehlgeschlagen. Bitte gleich noch einmal versuchen.");
             return CHECK_EVERY;
         }
     };
     notice(app, &format!("Version {} wird installiert, die App startet gleich neu.", rel.version));
     std::thread::sleep(Duration::from_secs(6));
     // a flight may have started while downloading
-    if busy(sh) || !enabled(app) {
+    if busy(sh) || (!manual && !enabled(app)) {
         return BUSY_RETRY;
     }
     save(app, "tried", json!(rel.version));
@@ -222,6 +236,23 @@ fn check(app: &AppHandle, sh: &Arc<Shared>) -> Duration {
     CHECK_EVERY
 }
 
+/// The "check for updates" button.
+pub fn check_now(app: AppHandle, sh: Arc<Shared>) {
+    static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !find_root().is_some_and(|r| r.join("unins000.exe").is_file()) || sh.demo {
+        notice(&app, "Updates gibt es nur in der installierten App.");
+        return;
+    }
+    if RUNNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(move || {
+        notice(&app, "Suche nach Updates ...");
+        check(&app, &sh, true);
+        RUNNING.store(false, Ordering::SeqCst);
+    });
+}
+
 pub fn spawn(app: AppHandle, sh: Arc<Shared>) {
     // source checkouts and demo runs never update themselves
     let installed = find_root().is_some_and(|r| r.join("unins000.exe").is_file());
@@ -231,7 +262,7 @@ pub fn spawn(app: AppHandle, sh: Arc<Shared>) {
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(20));
         loop {
-            let wait = check(&app, &sh);
+            let wait = check(&app, &sh, false);
             std::thread::sleep(wait);
         }
     });

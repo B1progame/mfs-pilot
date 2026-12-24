@@ -148,6 +148,11 @@ class _Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/remote":
             return self._phone()
+        if path == "/api/update":
+            if not (self._origin_ok() and self._host_ok()):
+                return self._json(403, {"ok": False, "error": "forbidden origin"})
+            print("MFS_SHELL:check_update", flush=True)     # the desktop shell reads our output
+            return self._json(200, {"ok": True})
         if path not in ("/api/command", "/api/manual"):
             return self._send(404, b"not found", "text/plain")
         if not self._origin_ok() or (path == "/api/manual" and not self._host_ok()):

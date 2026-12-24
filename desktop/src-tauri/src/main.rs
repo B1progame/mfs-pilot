@@ -197,6 +197,10 @@ fn run_logged(app: &AppHandle, sh: &Arc<Shared>, mut cmd: Command) -> (bool, Dur
             let (a, s) = (app.clone(), sh.clone());
             std::thread::spawn(move || {
                 for line in BufReader::new(r).lines().map_while(Result::ok) {
+                    if line.trim() == "MFS_SHELL:check_update" {
+                        updater::check_now(a.clone(), s.clone());
+                        continue;
+                    }
                     push_log(&a, &s, line);
                 }
             })
