@@ -18,14 +18,23 @@ ALARM_TEXT = ("Das Spiel nimmt die Antwort nicht an. Bitte im Spiel selbst Enter
               "(oder im ATC-Fenster bestätigen).")
 
 
-_ALT = re.compile(r"\b(?:climb|descend|maintain|reach)(?:\s+and\s+maintain)?(?:\s+to)?\s+"
-                  r"(\d{1,2}[,.]?\d{3})\s*f(?:t|eet)", re.I)
+# the OCR often drops the spaces ("Reach12000ft", "Climbto8000ft")
+_ALT = re.compile(
+    r"(?:climb|descend|maintain|reach|steig(?:en|flug)|sink(?:en|flug)|erreichen|halten)"
+    r"(?:\s*(?:and\s*maintain|to|sie|auf|cruise|cruising|reiseflughöhe|reisehöhe|altitude|höhe|von))*"
+    r"\s*(\d{1,2}[,.]?\d{3})\s*(?:f(?:t|eet)|fu(?:ß|ss))", re.I)
+
+
+def assigned_altitudes(text: str) -> list:
+    """Every altitude the panel or the ATC subtitle asks for, in reading order."""
+    text = re.sub(r"(?<=[\d,.])[oO]|(?<=\d)[oO](?=\d)", "0", text)          # "8,0o0ft"
+    return [float(m.replace(",", "").replace(".", "")) for m in _ALT.findall(text)]
 
 
 def assigned_altitude(text: str):
-    """'Climb and maintain 8,000 ft' / 'Reach 8000ft' -> 8000.0, else None."""
-    found = _ALT.findall(text)
-    return float(found[-1].replace(",", "").replace(".", "")) if found else None
+    """'Climb and maintain 8,000 ft' / 'Reach8000ft' -> 8000.0, else None."""
+    found = assigned_altitudes(text)
+    return found[-1] if found else None
 
 
 def wants_enter(text: str) -> bool:
@@ -47,6 +56,7 @@ class MissionWatcher:
         self.enter, self.period, self.repeat = enter, period, repeat
         self.pending = False              # True while the panel still asks for Enter
         self.altitude_ft = None           # last altitude the game or ATC asked for
+        self._seen: list = []             # altitudes of the last few reads
         self._last = 0.0
         self._stop = threading.Event()
 
@@ -55,7 +65,12 @@ class MissionWatcher:
         if text is None:                  # MSFS not visible: nothing known
             self.pending = False
             return
-        self.altitude_ft = assigned_altitude(text) or self.altitude_ft
+        found = assigned_altitudes(text)
+        # the newest instruction wins: an old step or subtitle still on screen must not take over again
+        new = [a for a in found if not any(a in old for old in self._seen)]
+        if new:
+            self.altitude_ft = new[-1]
+        self._seen = (self._seen + [found])[-3:]
         self.pending = wants_enter(text)
         if not self.pending:              # read the panel and the prompt is gone: answered
             if self.tries:

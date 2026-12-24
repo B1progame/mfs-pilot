@@ -59,6 +59,7 @@ class RatePolicy:
     hand_fly_max: float = 2.0
     cruise_min_rate: float = 1.0         # autopilot cruise: small bumps and turns do not go below this
     low_agl_ft: float = 3000.0
+    cruise_low_agl_ft: float = 700.0     # level on the autopilot in cruise: high ground below is fine
     tod_margin_s: float = 150.0          # wall-equivalent seconds of real time we want before TOD
     tod_lead_s: Optional[float] = None   # own margin for the top of descent (else tod_margin_s)
     turn_lookahead_s: float = 120.0
@@ -86,7 +87,8 @@ class RatePolicy:
     def safety_cap(self, st: State, phase: Phase, *, ap_engaged: bool, hand_fly: bool,
                    turn_pending: bool = False, time_to_tod_s: Optional[float] = None,
                    time_to_final_s: Optional[float] = None, atc_pending: bool = False,
-                   recent_go_around: bool = False, engine_out: bool = False, taxi_fast: bool = False, diverting: bool = False) -> tuple:
+                   recent_go_around: bool = False, engine_out: bool = False, taxi_fast: bool = False, diverting: bool = False,
+                   terrain_close: bool = False) -> tuple:
         """Highest rate that is safe right now: (cap, reason). Applies to the user's rate in manual
         mode (and bounds the automatic one). Lead times scale with the rate: ``time_to_*`` are sim
         seconds and the margin is wall-clock seconds, so a faster rate needs a longer lead."""
@@ -111,7 +113,7 @@ class RatePolicy:
         elif phase in (Phase.APPROACH, Phase.LANDING):
             lim(1.0, "approach and landing")
         else:
-            if st.alt_agl_ft < self.low_agl_ft:
+            if st.alt_agl_ft < self._low_agl(st, phase, ap_engaged, terrain_close):
                 lim(1.0, "low altitude")
             if phase == Phase.CLIMB:
                 lim(4.0 if ap_engaged else 1.0, "climb" if ap_engaged else "hand-flown")
@@ -143,6 +145,13 @@ class RatePolicy:
                 lim(best, f"{label} in {max(t, 0.0) / 60.0:.1f} min")
         return cap, why
 
+    def _low_agl(self, st: State, phase: Phase, ap_engaged: bool, terrain_close: bool = False) -> float:
+        """Below this height the rate is 1x. Cruising on the autopilot (not sinking, no higher ground
+        ahead) needs much less than climbing out, approaching or flying by hand."""
+        if phase == Phase.CRUISE and ap_engaged and st.vs_fpm > -500.0 and not terrain_close:
+            return min(self.low_agl_ft, self.cruise_low_agl_ft)
+        return self.low_agl_ft
+
     def _tod_s(self) -> float:
         return self.tod_margin_s if self.tod_lead_s is None else self.tod_lead_s
 
@@ -158,12 +167,13 @@ class RatePolicy:
 
     def target(self, st: State, phase: Phase, *, ap_engaged: bool, hand_fly: bool,
                turn_pending: bool = False, time_to_tod_s: Optional[float] = None,
-               urgent: bool = False) -> float:
+               urgent: bool = False, terrain_close: bool = False) -> float:
         want = 1.0
+        low = self._low_agl(st, phase, ap_engaged, terrain_close)
         bank_lim, yaw_lim = (15.0, 3.0) if ap_engaged else (5.0, self.max_turn_rate_dps)
         sinking = phase in (Phase.CLIMB, Phase.DESCENT) and ap_engaged     # climbing and sinking: up to 4x
         ok = ((phase == Phase.CRUISE or sinking) and not urgent and not st.on_ground
-              and st.alt_agl_ft >= self.low_agl_ft and abs(st.bank_deg) < bank_lim
+              and st.alt_agl_ft >= low and abs(st.bank_deg) < bank_lim
               and abs(st.vs_fpm) < (1800.0 if sinking else 1000.0) and not turn_pending
               and abs(st.r_rate) < yaw_lim)
         if ok and hand_fly and not ap_engaged:
@@ -1289,7 +1299,9 @@ class Pilot:
         if enroute:
             d = geo.distance_m(st.lat, st.lon, self.arr_rw.threshold_lat, self.arr_rw.threshold_lon)
             final = (d - self.rate.final_lead_nm * NM) / (max(st.gs_kt, 40.0) * geo.KT_TO_MS)
-        return dict(ap_engaged=bool(st.ap_master and mode == "ap"), hand_fly=(mode != "ap"),
+        floor = getattr(self.ctl, "floor_ft", 0.0)     # safe altitude: highest ground ahead + 1000 ft
+        return dict(terrain_close=enroute and floor > 0.0 and st.alt_msl_ft < floor - 500.0,
+                    ap_engaged=bool(st.ap_master and mode == "ap"), hand_fly=(mode != "ap"),
                     turn_pending=self._turn_pending(st) if self.phase == Phase.CRUISE else False,
                     time_to_tod_s=tod, time_to_final_s=final,
                     atc_pending=any(t.is_alive() for t in self._threads),
@@ -1333,7 +1345,7 @@ class Pilot:
             else:
                 eff = pol.target(st, self.phase, ap_engaged=ctx["ap_engaged"], hand_fly=ctx["hand_fly"],
                                  turn_pending=ctx["turn_pending"], time_to_tod_s=ctx["time_to_tod_s"],
-                                 urgent=False)
+                                 urgent=False, terrain_close=ctx["terrain_close"])
             eff = min(eff, pol.floor(cap))
         if abs(eff - st.sim_rate) > 1e-6 and (eff < st.sim_rate or st.t - self._rate_set_t >= 1.5):
             self.sim.set_sim_rate(eff)
@@ -1605,15 +1617,7 @@ class Pilot:
                 if not route:
                     route = g.route_to_runway(start, ident)
                 if route:
-                    seg1 = g.route_waypoints(route, radius_m=r, step_m=2.0, start=pos)
-                    entry = g.runway_entry(ident)
-                    tail = [route[-1]]
-                    if entry is not None and entry != route[-1]:
-                        t2 = g.route(route[-1], entry, runway_penalty=1.0)
-                        if t2:
-                            tail = t2
-                    pts = g.route_latlon(tail) + self._runway_tail_points()
-                    return [("hold", self._short_of_line(seg1)), ("lineup", fillet_latlon(pts, r, 2.0))]
+                    return self._split_at_runways(g, route, pos, ident, holds, r)
             self._event("taxi_fallback", why="runway/route not in graph")
         # no graph: a straight segment is only safe right next to the runway, facing roughly along it.
         # Anywhere else it would cut through grass and buildings, so hold still and wait.
@@ -1625,6 +1629,81 @@ class Pilot:
         tail = self._runway_tail_points()
         pts = [pos] + ([] if (abs(cr) < 15.0 and al > -60.0) else [fr.point(-45.0)]) + tail
         return [("lineup", fillet_latlon(pts, r, 2.0))]
+
+    def _split_at_runways(self, g, route: list, pos: tuple, ident: str, holds, r: float) -> list:
+        """Taxi-out queue: one "hold" piece up to each place where a runway is entered, then "lineup"."""
+        nodes = g.route_latlon(route)
+        pts = ([pos] if geo.distance_m(*pos, *nodes[0]) > 3.0 else []) + nodes
+        lead = len(pts) - len(nodes)
+        entry = g.runway_entry(ident)
+        back = False
+        k = next((i for i, p in enumerate(pts) if g.on_runway(ident, p)), None)
+        if k is not None and entry is not None:
+            fr = RunwayFrame(self.dep_rw)
+            along = [fr.locate(*p)[0] for i, p in enumerate(pts) if i >= k and g.on_runway(ident, p)]
+            if max(along) - min(along) > 100.0:        # down the runway itself: stay on it to the end
+                t = g.route(route[max(0, k - lead)], entry, runway_penalty=1.0)
+                if t:
+                    pts = pts[:k + 1] + g.route_latlon(t)[1:]
+                    back = True
+        end_of_route = len(pts) - 1
+        if not back and entry is not None and entry != route[-1]:
+            t = g.route(route[-1], entry, runway_penalty=1.0)
+            pts += g.route_latlon(t)[1:]
+        cuts = [c[:3] for c in g.runway_stops(pts, ident)]
+        if not back and holds and route[-1] in holds:
+            d = sum(geo.distance_m(*a, *b) for a, b in zip(pts[:end_of_route], pts[1:end_of_route + 1]))
+            cuts.append((d, pts[end_of_route], True))
+        if back:
+            pts = self._turn_on_runway(pts)
+        else:
+            pts = pts + self._runway_tail_points()
+        queue, rest, done, last = [], list(pts), 0.0, -1e9
+        for d, point, at_node in sorted(cuts, key=lambda c: c[0]):
+            if d - last < 30.0:                        # the same stop seen twice
+                continue
+            last = d
+            seg, rest = self._cut(rest, d - done, point)
+            done = d
+            wps = fillet_latlon(seg, r, 2.0)
+            if at_node:
+                wps = self._short_of_line(wps)
+            if sum(geo.distance_m(*a, *b) for a, b in zip(wps, wps[1:])) < 3.0:
+                wps = []                               # already there: just stop and wait
+            queue.append(("hold", wps))
+        return queue + [("lineup", fillet_latlon(rest, r, 2.0))]
+
+    @staticmethod
+    def _cut(path: list, dist_m: float, point: tuple) -> tuple:
+        """Split ``path`` ``dist_m`` metres along it, at ``point``."""
+        left = dist_m
+        for i, (a, b) in enumerate(zip(path, path[1:])):
+            d = geo.distance_m(*a, *b)
+            if left <= d + 0.5:
+                return path[:i + 1] + [point], [point] + path[i + 1:]
+            left -= d
+        return list(path), [point]
+
+    def _turn_on_runway(self, pts: list) -> list:
+        """After a back-taxi: if the path ends against the takeoff direction, turn round within the width."""
+        fr = RunwayFrame(self.dep_rw)
+        al = [fr.locate(*p)[0] for p in pts]
+        if al[-1] >= al[-2]:
+            return pts + self._runway_tail_points()
+        radius = max(5.0, min(9.0, self.dep_rw.width_m / 2.0 - 3.0))
+        top = radius + 21.0
+        keep = list(pts)
+        while len(keep) > 2 and fr.locate(*keep[-1])[0] < top + 45.0:
+            keep.pop()
+
+        def at(along: float, cross: float) -> tuple:
+            return geo.offset(*fr.point(along), self.dep_rw.heading_true + 90.0, cross)
+
+        loop = [at(top + 45.0, 0.0), at(top + 20.0, radius * 0.7), at(top, radius)]
+        loop += [at(top - radius * math.sin(math.radians(a)), radius * math.cos(math.radians(a)))
+                 for a in range(15, 181, 15)]
+        loop += [at(top + 20.0, -radius * 0.7), at(top + 45.0, 0.0), at(top + 65.0, 0.0)]
+        return keep + loop
 
     @staticmethod
     def _short_of_line(path: list, back_m: float = 8.0) -> list:
@@ -1686,18 +1765,16 @@ class Pilot:
                 if self.intercom is not None:
                     self.intercom()
             if len(wps) < 2:
-                return Controls()
+                if name == "hold":
+                    self._hold_t, self.sub = 0.0, "holdshort"
+                return Controls(throttle=0.0, brake_left=1.0, brake_right=1.0)
             self.taxi.set_route(wps)
             self._taxi_name = name
             self._taxi_stuck_t = 0.0
             self.sub = "drive"
             return Controls(parking_brake=False)
         if self.sub == "holdshort":               # full stop before the holding position line
-            self._hold_t = self._hold_t + dt if st.gs_kt < 0.5 else 0.0
-            if self._hold_t >= 20.0 and (not self._prompted() or self._hold_t >= 30.0):
-                self._event("holdshort", stopped_s=round(self._hold_t))
-                self.sub = "next"
-            return Controls(throttle=0.0, brake_left=1.0, brake_right=1.0)
+            return self._hold_wait(st, dt, "next")
         if self.sub == "blocked":                 # hands off: the user taxis, we watch for line-up
             if self._lined_up(st):
                 self.goto(Phase.TAKEOFF, "lined up")
@@ -1723,6 +1800,13 @@ class Pilot:
             return c
         return c
 
+    def _hold_wait(self, st: State, dt: float, then: str) -> Controls:
+        self._hold_t = self._hold_t + dt if st.gs_kt < 0.5 else 0.0
+        if self._hold_t >= 20.0 and (not self._prompted() or self._hold_t >= 30.0):
+            self._event("holdshort", stopped_s=round(self._hold_t))
+            self.sub = then
+        return Controls(throttle=0.0, brake_left=1.0, brake_right=1.0)
+
     def _taxi_watch(self, st: State, dt: float) -> None:
         s = self.taxi.status()
         if st.gs_kt < 0.5 and not getattr(s, "held", False):
@@ -1741,7 +1825,7 @@ class Pilot:
                 self._taxi_queue = self._plan_taxi_out(st)
             else:
                 self._taxi_queue = self._plan_taxi_in(st)
-            self.sub = "next"
+            self.sub = "next" if self.phase == Phase.TAXI_OUT else "wait"
 
     # ---------------------------------------------------------------- TAKEOFF
     def _centre_released_axes(self, cmd: Controls) -> None:
@@ -1787,8 +1871,8 @@ class Pilot:
         if (alt and alt != self._assigned_ft and 1500.0 <= alt <= 45000.0
                 and self.phase in (Phase.CLIMB, Phase.CRUISE) and hasattr(self.ctl, "cruise_alt")):
             self._assigned_ft = alt
-            self.plan.cruise_alt_ft = self.ctl.cruise_alt = float(alt)
-            self.ctl._levelled = False
+            self.plan.cruise_alt_ft = float(alt)
+            self.ctl.set_cruise_alt(alt)
             self._event("assigned_altitude", alt_ft=alt)
 
     def _waypoints_ahead(self, st: State) -> list:
@@ -2180,7 +2264,18 @@ class Pilot:
             route = g.route_to_parking(start, None)
         if not route:
             return []
-        return [("parking", g.route_waypoints(route, radius_m=r, step_m=2.0, start=pos))]
+        pts = g.route_latlon(route)
+        if geo.distance_m(*pos, *pts[0]) > 3.0:
+            pts = [pos] + pts
+        queue, done = [], 0.0
+        for d, point, at_node, _ in g.runway_stops(pts):       # runways to cross on the way in
+            if d - done < 30.0:
+                continue
+            seg, pts = self._cut(pts, d - done, point)
+            done = d
+            wps = fillet_latlon(seg, r, 2.0)
+            queue.append(("hold", self._short_of_line(wps) if at_node else wps))
+        return queue + [("parking", fillet_latlon(pts, r, 2.0))]
 
     def _ph_taxi_in(self, st: State, dt: float) -> Controls:
         if self.sub == "":
@@ -2203,16 +2298,22 @@ class Pilot:
                 self.goto(Phase.SHUTDOWN, "no route")
                 return Controls()
             self.taxi.set_route(wps)
+            self._taxi_name = name
             self._taxi_stuck_t = 0.0
             self.sub = "drive"
             return Controls(flaps=0.0, parking_brake=False)
         if self.sub == "drive":
             c = self.taxi.update(st, dt)
             if self.taxi.done:
+                if self._taxi_name == "hold":
+                    self._hold_t, self.sub = 0.0, "holdshort"
+                    return Controls(throttle=0.0, brake_left=1.0, brake_right=1.0)
                 self.goto(Phase.SHUTDOWN, "parked")
                 return Controls(throttle=0.0, brake_left=1.0, brake_right=1.0)
             self._taxi_watch(st, dt)
             return c
+        if self.sub == "holdshort":
+            return self._hold_wait(st, dt, "wait")
         return Controls()
 
     # ---------------------------------------------------------------- SHUTDOWN

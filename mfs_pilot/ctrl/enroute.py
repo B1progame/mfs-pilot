@@ -233,6 +233,15 @@ class Enroute:
                 self._flaps_cmd = slew(self._flaps_cmd, 0.0, 0.05, dt)
                 c.flaps = self._flaps_cmd
 
+    def set_cruise_alt(self, alt_ft: float) -> None:
+        """A newly assigned altitude. The terrain floor still applies on top of it."""
+        self.cruise_alt = float(alt_ft)
+        if self._planned is not None:
+            self._planned = (self.cruise_alt, self._planned[1])
+        self._levelled = False
+        if self.phase == "cruise":
+            self.status["alt_err_ft"] = 0.0
+
     # ------------------------------------------------------------------ main
     def step(self, st: State, dt: float) -> Controls:
         c = Controls()

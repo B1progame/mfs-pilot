@@ -476,6 +476,66 @@ class TaxiGraph:
 
         return min((i for i in holds if join[i][0] <= first + 50.0), key=rank)
 
+    def on_runway(self, ident: str, p: LatLon) -> bool:
+        """Is ``p`` on the pavement of the runway strip with end ``ident``?"""
+        rw = self.runways[ident]
+        along, cross = _along_cross(rw, *p)
+        return abs(cross) <= rw.get("width_m", 30.0) / 2.0 + 1.0 and -60.0 <= along <= rw["length_m"] + 60.0
+
+    def runway_stops(self, pts: Sequence[LatLon], dep: str = "") -> List[Tuple[float, LatLon, bool, str]]:
+        """Where a taxi polyline has to stop before it goes onto a runway (any runway, each entry).
+
+        -> (metres along ``pts``, stop point, True if the point is a hold node, runway ident), sorted.
+        The stop is the airport's hold node on that connector, else a safe distance from the centre
+        line (about 60 m, scaled by width). Starting on the pavement is not an entry."""
+        dist = [0.0]
+        for a, b in zip(pts, pts[1:]):
+            dist.append(dist[-1] + distance_m(*a, *b))
+        holds = [n.latlon for n in self.nodes.values() if n.is_hold]
+        strips: List[str] = []
+        for ident in sorted(self.runways, key=lambda k: k != dep):      # one end per strip, ours first
+            rw, seen = self.runways[ident], False
+            for k in strips:
+                along, cross = _along_cross(self.runways[k], rw["lat"], rw["lon"])
+                seen = seen or (abs(cross) < 10.0 and -50.0 <= along <= self.runways[k]["length_m"] + 50.0)
+            if not seen:
+                strips.append(ident)
+        out = []
+        for ident in strips:
+            rw = self.runways[ident]
+            half = rw.get("width_m", 30.0) / 2.0
+            safe = min(90.0, max(45.0, half + 47.5))
+            ac = [_along_cross(rw, *p) for p in pts]
+            on = [self.on_runway(ident, p) for p in pts]
+            for i in range(len(pts) - 1):
+                (a0, c0), (a1, c1) = ac[i], ac[i + 1]
+                jumps = c0 * c1 < 0 and abs(c0) > half + 1.0 and abs(c1) > half + 1.0 \
+                    and -60.0 <= a0 + (a1 - a0) * c0 / (c0 - c1) <= rw["length_m"] + 60.0
+                if on[i] or not (on[i + 1] or jumps):
+                    continue
+                side = 1.0 if c0 >= 0 else -1.0
+                stop = None
+                for j in range(i, -1, -1):                              # hold node on this connector
+                    off = side * ac[j][1]
+                    if off > 130.0 or off <= 0.0:
+                        break
+                    if off >= half + 5.0 and any(distance_m(*pts[j], *h) < 2.0 for h in holds):
+                        stop = (dist[j], pts[j], True)
+                        break
+                if stop is None:
+                    for j in range(i, -1, -1):                          # else the safe distance
+                        u, v = side * ac[j][1], side * ac[j + 1][1]
+                        if u >= safe > v:
+                            f = (u - safe) / (u - v)
+                            (la, lo), (lb, lp) = pts[j], pts[j + 1]
+                            stop = (dist[j] + f * (dist[j + 1] - dist[j]), (la + (lb - la) * f, lo + (lp - lo) * f), False)
+                            break
+                if stop is None:                                        # already closer than that
+                    j = i if side * c0 > half + 8.0 else 0
+                    stop = (dist[j], pts[j], False)
+                out.append(stop + (ident,))
+        return sorted(out, key=lambda s: s[0])
+
     def route_to_runway(self, start: Union[int, LatLon], ident: str, line_up: bool = False) -> List[int]:
         """Route to the hold-short node of runway end ``ident`` (see :meth:`runway_hold`). With ``line_up`` the
         route continues onto the runway entry node. Falls back to the node nearest the threshold

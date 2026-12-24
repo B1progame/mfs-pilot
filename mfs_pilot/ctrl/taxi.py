@@ -297,7 +297,7 @@ class TaxiController:
     def _locate(self, e: float, n: float) -> Tuple[float, float, int]:
         """Nearest point on the path (windowed after the first call) -> (s, signed xtk, index)."""
         pts = self._xy
-        lo, hi = (0, len(pts) - 1) if self._first else (max(0, self._idx - 5), min(len(pts) - 1, self._idx + 80))
+        lo, hi = (0, len(pts) - 1) if self._first else (max(0, self._idx - 5), min(len(pts) - 1, self._idx + 25))
         self._first = False
         bi, bd = lo, 1e18
         for j in range(lo, hi + 1):
