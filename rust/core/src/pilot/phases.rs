@@ -128,6 +128,7 @@ impl<S: PilotSim> Pilot<S> {
         let mut go = report.as_ref().map_or(Go::Yes, |r| r.go);
         let reasons = report.as_ref().map_or_else(String::new, |r| r.reasons.join("; "));
         if let Some(w) = report.as_ref().filter(|w| w.valid) {
+            self.wind = Some((w.wind_dir, w.wind_kt));
             let (state, verdict) = match go {
                 Go::Yes => ("ok", "go"),
                 Go::Caution => ("warn", "caution"),
@@ -207,6 +208,7 @@ impl<S: PilotSim> Pilot<S> {
     }
 
     fn checklist(&mut self, items: &[(&'static str, &'static str, String)]) {
+        self.mind.set_preflight(items);
         if let Some(bus) = &mut self.o.bus {
             bus.set_preflight(items);
         }

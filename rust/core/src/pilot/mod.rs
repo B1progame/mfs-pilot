@@ -30,6 +30,8 @@ use crate::ctrl::takeoff::Takeoff;
 use crate::ctrl::taxi::TaxiController;
 use crate::geo;
 use crate::logbook::{self, Logbook};
+use crate::mind::{Ctx, Mind};
+use crate::progress::FlightProgress;
 use crate::nav::taxi_graph::TaxiGraph;
 use crate::safety::SafetyMonitor;
 use crate::sim::Capabilities;
@@ -259,6 +261,10 @@ pub struct Pilot<S: PilotSim> {
     baro_next: f64,
     baro_fails: u32,
     begun: bool,
+    /// The words for the dashboard.
+    pub mind: Mind,
+    progress: Option<FlightProgress>,
+    wind: Option<(f64, f64)>,
 }
 
 impl<S: PilotSim> Pilot<S> {
@@ -345,6 +351,9 @@ impl<S: PilotSim> Pilot<S> {
             baro_next: -1e18,
             baro_fails: 0,
             begun: false,
+            mind: Mind::default(),
+            progress: None,
+            wind: None,
         })
     }
 
@@ -386,6 +395,7 @@ impl<S: PilotSim> Pilot<S> {
             rec.extend(m.clone());
         }
         self.o.logger.event(self.now(), name, Value::Object(rec));
+        self.mind.on_event(name, &kw);
         if name == "rate" {
             return;
         }
@@ -548,6 +558,7 @@ impl<S: PilotSim> Pilot<S> {
             }
             Ok(heard) => {
                 self.event("atc", json!({"goal": goal, "text": heard.as_ref().map(|c| &c.text)}));
+                self.mind.on_atc(goal, heard.as_ref().map(|c| c.text.as_str()));
                 if let Some(c) = heard {
                     if c.runway.is_some() {
                         self.clearance_runway = c.runway;
@@ -566,6 +577,7 @@ impl<S: PilotSim> Pilot<S> {
             return;
         }
         self.begun = true;
+        self.mind.attach(&self.plan);
         if let Some(bus) = &mut self.o.bus {
             bus.set_plan(&self.plan);
             let (mode, user_rate) = bus.rate_settings();
@@ -918,6 +930,7 @@ impl<S: PilotSim> Pilot<S> {
             return;
         }
         self.last_pub = Some(Instant::now());
+        self.mind_update(st);
         let mut extra = json!({
             "go_arounds": self.go_arounds, "engine_out": self.engine_out, "sub": self.sub,
             "paused_cmd": self.cmd_paused, "sim_elapsed_s": logbook::round_to(self.sim_elapsed, 1),
@@ -942,7 +955,37 @@ impl<S: PilotSim> Pilot<S> {
         if let Some(bus) = &mut self.o.bus {
             bus.publish(st, self.phase, status.as_ref(), extra);
             bus.set_rate_state(rate);
+            bus.set_mind(self.mind.snapshot());
         }
+        let progress = self.progress.get_or_insert_with(|| FlightProgress::new(&self.plan, &self.arr_rw, &self.dep_rw));
+        progress.arr_rw = self.arr_rw.clone();
+        let value = progress.update(st, self.phase, st.sim_rate);
+        if let Some(bus) = &mut self.o.bus {
+            bus.set_progress(value);
+        }
+    }
+
+    fn mind_update(&mut self, st: &State) {
+        let status = self.active_status().unwrap_or_default();
+        let paused = if self.cmd_paused && self.pause_reason == "paused by you" { "pause.cmd" } else { &self.pause_reason };
+        let ctx = Ctx {
+            ac: &self.ac,
+            plan: &self.plan,
+            dep_rw: &self.dep_rw,
+            arr_rw: &self.arr_rw,
+            sub: self.sub,
+            ap_ok: (self.wx_checked || self.phase != Phase::Preflight).then_some(self.ap_ok),
+            engine_out: self.engine_out,
+            manual: self.yielded || self.takeover_quiet_t.is_some(),
+            go_arounds: self.go_arounds,
+            rate: &self.rate_info,
+            safety_alerts: &self.alerts,
+            paused_reason: paused,
+            start_attempt: self.start_attempt,
+            reason: &self.reason,
+            wind: self.wind,
+        };
+        self.mind.update(st, self.phase, &status, &ctx);
     }
 
     pub fn active_status(&self) -> Option<Map<String, Value>> {

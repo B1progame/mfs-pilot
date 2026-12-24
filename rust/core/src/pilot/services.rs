@@ -109,6 +109,9 @@ pub trait Bus {
     fn set_preflight(&mut self, _items: &[(&'static str, &'static str, String)]) {}
     fn publish(&mut self, _st: &State, _phase: Phase, _status: Option<&Map<String, Value>>, _extra: Value) {}
     fn set_rate_state(&mut self, _state: Value) {}
+    /// What the AI thinks (`mind.rs`) and how far it is (`progress.rs`).
+    fn set_mind(&mut self, _mind: Value) {}
+    fn set_progress(&mut self, _progress: Value) {}
 }
 
 /// Where to look for diversion airports. [`crate::divert::AirportSource`] is the real one.

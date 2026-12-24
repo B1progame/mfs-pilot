@@ -48,6 +48,9 @@ pub struct Store {
     alarm_seq: u64,
     pub setup: Map<String, Value>,
     pub session: Value,
+    pub mind: Value,
+    pub progress: Value,
+    pub scan: Value,
     pub profile: Value,
     pub flights: Vec<Value>,
     events: VecDeque<Value>,
@@ -65,7 +68,14 @@ pub struct Store {
 
 impl Store {
     pub fn shared() -> Shared {
-        let mut s = Store { controller: json!({}), extra: json!({}), ..Store::default() };
+        let mut s = Store {
+            controller: json!({}),
+            extra: json!({}),
+            mind: json!({"decision_seq": 0, "decisions": []}),
+            progress: json!({}),
+            scan: json!({}),
+            ..Store::default()
+        };
         s.rate.insert("mode".into(), json!("auto"));
         s.rate.insert("user_rate".into(), json!(1.0));
         Arc::new(Mutex::new(s))
@@ -75,6 +85,8 @@ impl Store {
     pub fn new_flight(&mut self) {
         self.track.clear();
         self.track_seq = 0;
+        self.mind = json!({"decision_seq": 0, "decisions": []});
+        self.progress = json!({});
         self.alarms.clear();
         self.paused = false;
         self.commands.clear();
@@ -226,7 +238,7 @@ impl Store {
             "paused": paused, "state": self.state, "controller": self.controller, "extra": self.extra,
             "setup": self.setup, "career": {}, "career_rev": 0, "plan_rev": self.plan_rev, "sim_rate_max": 1.0,
             "rate": self.rate, "alarms": self.alarms, "alarm_seq": self.alarm_seq, "session": self.session,
-            "scan": {}, "progress": {}, "mind": {"decision_seq": 0, "decisions": []}, "track_seq": self.track_seq,
+            "scan": self.scan, "progress": self.progress, "mind": self.mind, "track_seq": self.track_seq,
             "route_rev": self.route_rev, "event_seq": self.event_seq, "sample_seq": self.sample_seq,
             "pending_commands": self.commands.len(),
         });

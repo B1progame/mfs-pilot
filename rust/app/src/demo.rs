@@ -32,6 +32,12 @@ impl Bus for StoreBus {
     fn publish(&mut self, st: &State, phase: Phase, status: Option<&Map<String, Value>>, extra: Value) {
         lock(&self.0).publish(st, json!(phase), status, extra);
     }
+    fn set_mind(&mut self, mind: Value) {
+        lock(&self.0).mind = mind;
+    }
+    fn set_progress(&mut self, progress: Value) {
+        lock(&self.0).progress = progress;
+    }
     fn set_rate_state(&mut self, state: Value) {
         lock(&self.0).set_rate_state(state);
     }

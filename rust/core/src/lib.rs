@@ -8,6 +8,8 @@ pub mod sim;
 pub mod types;
 pub mod logbook;
 pub mod safety;
+pub mod mind;
+pub mod progress;
 pub mod terrain;
 pub mod weather;
 pub mod pilot;
