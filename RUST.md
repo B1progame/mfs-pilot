@@ -11,7 +11,7 @@ Umfang (Stand 2026-12-23): rund 17 300 Zeilen Python, 4 800 Zeilen Tests.
 | 2 | Datentypen, Flugzeugprofile | types.py, profile.py | fertig (rust/core) |
 | 3 | Regler: Rollen, Start, Reiseflug, Anflug, Landung | ctrl/ | fertig: common, taxi, takeoff, enroute, approach, landing (rust/core/src/ctrl) |
 | 4 | Simulator: SimConnect.dll direkt, Testsimulator | sim/ | fertig: fake, msfs, Wetterwerte (rust/core/src/sim); noch nie gegen MSFS gelaufen |
-| 5 | Ablauf, Zeitraffer, Sicherheit, Logbuch | pilot.py, safety.py, logbook.py | offen |
+| 5 | Ablauf, Zeitraffer, Sicherheit, Logbuch | pilot.py, safety.py, logbook.py | fertig (rust/core/src/pilot, safety.rs, logbook.rs); nur gegen den Testsimulator, Funk/Oberflaeche/Wetter/Gelaende noch nicht angeschlossen |
 | 6 | Navigation und Flughaefen | nav/, divert.py | fertig (rust/core/src/nav, divert.rs); Live-Teil ungeprueft, noch nicht am Ablauf angeschlossen |
 | 7 | Bildschirm lesen (Windows-OCR), Funk, Karriere | ui/, atc/, career/ | in Arbeit: atc und OCR-Textlogik fertig; career und ui offen |
 | 8 | Oberflaeche direkt in Tauri, Handy-Steuerung | web/ | offen |
@@ -33,6 +33,22 @@ Schritt 4:
 - Am laufenden Spiel zu pruefen: Verbindungsaufbau, periodische Daten, Ereignisse, `set_var`,
   TITLE als STRING256, Input Events.
 - Nicht portiert: `sim/probe.py`, `sim/scan_vars.py` (Diagnosewerkzeuge).
+
+Schritt 5:
+- `pilot/` (Flugphasen, Zeitraffer, Rollen, Startfolge, Notlandung, Gleitflug), `safety.rs`, `logbook.rs`.
+  `nav` ist angeschlossen (Rollnetz), `divert::AirportSource` passt an `PilotOptions::airports`.
+- Tests: `rust/core/tests/pilot.rs` fliegt sechs ganze Fluege (Autopilot, Handflug, 4x mit Durchstarten,
+  Notlandung, Ausrichten, Demoflug mit Rollnetz) und vergleicht Phasen, Position, Ereignisse mit dem
+  Python-Piloten (`tests/data/gen_pilot_traces.py`). `tests/safety_log.rs` vergleicht Waechter und Berichte
+  (`tests/data/gen_safety_traces.py`).
+- Nicht durch Vergleich abgedeckt: Triebwerksausfall/Gleitflug, Startwiederholung, Funk, Wetter- und
+  Gelaendepruefung, Befehle der Oberflaeche, Eingriff des Nutzers, `stop_after`, Verbindungsverlust.
+- Als Schnittstelle vorbereitet (`pilot/services.rs`), aber ohne Rust-Umsetzung: Funk (`atc/` noch nicht
+  angebunden), Oberflaeche, Missionsanzeige, Wetter (weather.py), Gelaende (terrain.py).
+- Nicht portiert: `mind.py` (Erklaerungen), `progress.py`, Flugplan-Aufbau aus cli.py/session.py.
+- Anders als Python: keine Threads (Funk und Flughafensuche halten den Takt an, Zeitraffer wartet deshalb
+  nicht auf offene Funkanfragen), Logbuch ohne festen `runs/`-Ordner.
+- Nie gegen MSFS gelaufen.
 
 Schritt 6:
 - `nav/taxi_graph.rs` (Rollnetz, Wege, Freigabetext, Wegpunkte, gleiches JSON), `nav/facility.rs`
