@@ -1,0 +1,22 @@
+# Own workspace: the Rust UI builds apart from rust/core and the shipped desktop app.
+[workspace]
+
+[package]
+name = "mfs-pilot-app"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "MFS Pilot in Rust: the UI served in-process, demo flight on the fake sim"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+mfs-core = { path = "../core" }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

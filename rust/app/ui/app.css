@@ -1,0 +1,28 @@
+/* Rust app only: a second layer of Liquid Glass over the shared page.
+   GPU: a simulator runs beside this, so nothing here animates by itself; motion answers the user. */
+#aur i{animation:none}
+
+/* light that follows the pointer across a pane, and along its rim */
+.glass,.card,.ovc,.pop{--mx:50%;--my:-40%}
+.lgr{position:relative}
+.lg>.lgl{position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .35s;
+ background:radial-gradient(420px circle at var(--mx) var(--my),rgba(255,255,255,.075),transparent 62%)}
+.lg>.lgl::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;
+ background:radial-gradient(240px circle at var(--mx) var(--my),rgba(var(--acrgb),.75),rgba(255,255,255,.2) 40%,transparent 70%);
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.lg:hover>.lgl{opacity:1}
+.glass,.card{box-shadow:inset 0 1px 0 rgba(255,255,255,.13),inset 0 -1px 0 rgba(255,255,255,.035),0 18px 50px rgba(0,0,0,.55)}
+
+/* panes settle in, one after the other, when a page is opened */
+@keyframes lgin{from{opacity:0;transform:translateY(12px) scale(.985)}}
+.lgin{animation:lgin .5s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i,0)*45ms)}
+
+.btn,.sg button,.hmenu button,#nav button{transition:transform .25s cubic-bezier(.2,.8,.2,1),background .2s,border-color .2s,color .2s}
+.btn:active:not(:disabled),.sg button:active,.hmenu button:active,#nav button:active{transform:scale(.965);transition-duration:.08s}
+.hmenu button.on{box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+::selection{background:rgba(var(--acrgb),.35)}
+
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important}
+}

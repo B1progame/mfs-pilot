@@ -14,7 +14,7 @@ Umfang (Stand 2026-12-23): rund 17 300 Zeilen Python, 4 800 Zeilen Tests.
 | 5 | Ablauf, Zeitraffer, Sicherheit, Logbuch | pilot.py, safety.py, logbook.py | fertig (rust/core/src/pilot, safety.rs, logbook.rs); nur gegen den Testsimulator, Funk/Oberflaeche/Wetter/Gelaende noch nicht angeschlossen |
 | 6 | Navigation und Flughaefen | nav/, divert.py | fertig (rust/core/src/nav, divert.rs); Live-Teil ungeprueft, noch nicht am Ablauf angeschlossen |
 | 7 | Bildschirm lesen (Windows-OCR), Funk, Karriere | ui/, atc/, career/ | portiert: atc, career, ui (rust/core/src); noch nie gegen MSFS gelaufen, nicht an App und Ablauf angeschlossen |
-| 8 | Oberflaeche direkt in Tauri, Handy-Steuerung | web/ | offen |
+| 8 | Oberflaeche direkt in Tauri, Handy-Steuerung | web/ | angefangen: eigene App rust/app mit Demoflug; nicht an MSFS angeschlossen, Handy-Steuerung offen |
 | 9 | Installer ohne Python, Python-Code loeschen | installer/ | offen |
 
 Regeln: Jeder Schritt bringt die passenden Tests mit. Bau mit `CARGO_BUILD_JOBS=2`.
@@ -76,3 +76,14 @@ Schritt 7:
   Bildschirmfoto ueber GDI statt mss (Prozess muss DPI-aware sein); Intercom-Log in UTC.
 - Wie in Python: der Karriere-Planer wartet auf "stuck", die Zustandsmaschine meldet aber "failed".
 - Nie gegen MSFS gelaufen.
+
+Schritt 8:
+- `rust/app/`: eigene Tauri-App (eigener Workspace). Start: `cd rust/app`, `CARGO_BUILD_JOBS=2`, `cargo run`.
+  `cargo run -- --serve` startet nur den lokalen Server (http://127.0.0.1:8791/), ohne Fenster.
+- Oberflaeche ist eine Kopie von `mfs_pilot/web/static/index.html` (Aenderungen dort muessen nachgezogen werden),
+  dazu `ui/app.css` und `ui/app.js`: Licht am Zeiger, Karten gleiten beim Seitenwechsel ein, kein Daueranimieren.
+- Server in Rust (`src/server.rs`, `src/store.rs`); der Demoflug (`src/demo.rs`) ist der Rust-Pilot im
+  Testsimulator, in Echtzeit, immer wieder.
+- Fehlt: MSFS-Verbindung, Funk, Wetter, Gelaende, Karriere, Planen/Scannen, Gedanken der KI, Fortschritt in
+  Prozent, Funkprotokoll, Handy-Steuerung, Tray, Kurztasten, Auto-Update (Schalter sind ausgeblendet),
+  Flugrouten-Bilder, gespeicherte Einstellungen und Fluege (nur bis zum Schliessen).
