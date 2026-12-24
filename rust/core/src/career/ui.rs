@@ -363,6 +363,10 @@ pub trait CareerIo {
     fn press_key(&mut self, key: &str);
     fn sleep(&mut self, seconds: f64);
     fn now(&mut self) -> f64;
+    /// The kill switch was hit.
+    fn killed(&mut self) -> bool {
+        false
+    }
 }
 
 pub struct CareerUi<I: CareerIo, O: Ocr> {
