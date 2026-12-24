@@ -1694,7 +1694,7 @@ class Pilot:
             return Controls(parking_brake=False)
         if self.sub == "holdshort":               # full stop before the holding position line
             self._hold_t = self._hold_t + dt if st.gs_kt < 0.5 else 0.0
-            if self._hold_t >= 6.0 and (not self._prompted() or self._hold_t >= 30.0):
+            if self._hold_t >= 20.0 and (not self._prompted() or self._hold_t >= 30.0):
                 self._event("holdshort", stopped_s=round(self._hold_t))
                 self.sub = "next"
             return Controls(throttle=0.0, brake_left=1.0, brake_right=1.0)
