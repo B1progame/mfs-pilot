@@ -419,7 +419,8 @@ fn num<S: AircraftData + ?Sized>(sim: &mut S, name: &str, unit: &str) -> f64 {
 /// Profile for whatever aircraft is loaded in the sim.
 ///
 /// Order: hand-written profile matching the title > cached `auto/<slug>.json` > freshly derived
-/// from live SimVars (then cached). Hand-written always wins.
+/// from live SimVars (then cached). A hand-written profile wins as it is, unless it is marked
+/// `extra.unverified`: then the speeds the sim can give replace the written ones.
 pub fn derive_profile<S: AircraftData + ?Sized>(
     sim: &mut S,
     directory: impl AsRef<Path>,
@@ -429,7 +430,12 @@ pub fn derive_profile<S: AircraftData + ?Sized>(
     let directory = directory.as_ref();
     let title = sim.detect_aircraft_title();
     if let (Some(best), _) = scan(directory, &title) {
-        return Ok(best);
+        if best.extra.get("unverified").and_then(Value::as_bool) != Some(true) {
+            return Ok(best);
+        }
+        let kind = best.extra.get("kind").and_then(Value::as_str).unwrap_or("piston").to_string();
+        let (derived, data) = from_sim(sim, &title, &kind)?;
+        return merge_unverified(&best, &derived, &data);
     }
     let cache = directory.join("auto").join(format!("{}.json", slugify(&title)));
     if cache.exists() && !refresh {
@@ -437,7 +443,78 @@ pub fn derive_profile<S: AircraftData + ?Sized>(
             return Ok(ac);
         }
     }
-    let engine_type = num(sim, "ENGINE TYPE", "enum") as i64;
+    let (ac, data) = from_sim(sim, &title, "piston")?;
+    if cache_result && !title.is_empty() && data.vs1 > 0.0 {
+        // only cache when the sim actually answered
+        save(&ac, &cache)?;
+    }
+    Ok(ac)
+}
+
+/// Sim-derived speeds over an unverified profile; the profile fills gaps and keeps the rest.
+pub fn merge_unverified(
+    written: &Aircraft,
+    derived: &Aircraft,
+    d: &DesignData,
+) -> Result<Aircraft, ProfileError> {
+    let mut ac = written.clone();
+    let mut fields: Vec<&str> = Vec::new();
+    if d.vs1 > 20.0 {
+        (ac.v_stall_clean, ac.vr, ac.v_climb) =
+            (derived.v_stall_clean, derived.vr, derived.v_climb);
+        fields.extend(["v_stall_clean", "vr", "v_climb"]);
+        if 20.0 < d.vs0 && d.vs0 < d.vs1 {
+            (ac.v_ref, ac.v_app, ac.v_flap_extend) =
+                (derived.v_ref, derived.v_app, derived.v_flap_extend);
+            fields.extend(["v_ref", "v_app", "v_flap_extend"]);
+        }
+    }
+    if d.vc > f64::max(ac.v_app, ac.v_climb) {
+        ac.v_cruise = round1(d.vc);
+        fields.push("v_cruise");
+    }
+    // written figures that do not fit the sim's stall speed give way too
+    if !(ac.v_stall_clean < ac.v_ref) {
+        ac.v_ref = derived.v_ref;
+        fields.push("v_ref");
+    }
+    if !(ac.v_ref <= ac.v_app) {
+        ac.v_app = derived.v_app;
+        fields.push("v_app");
+    }
+    if ac.v_flap_extend <= ac.v_app {
+        ac.v_flap_extend = derived.v_flap_extend;
+        fields.push("v_flap_extend");
+    }
+    if !(ac.vr < ac.v_climb) {
+        (ac.vr, ac.v_climb) = (derived.vr, derived.v_climb);
+        fields.extend(["vr", "v_climb"]);
+    }
+    if ac.v_cruise <= f64::max(ac.v_app, ac.v_climb) {
+        ac.v_cruise = round1(derived.v_cruise.max(ac.v_app + 20.0).max(ac.v_climb + 20.0));
+        fields.push("v_cruise");
+    }
+    let vne = ac.extra.get("vne_kt").and_then(Value::as_f64).unwrap_or(0.0);
+    if vne != 0.0 && vne <= f64::max(ac.v_cruise, ac.v_flap_extend) {
+        ac.extra.remove("vne_kt");
+    }
+    fields.sort_unstable();
+    fields.dedup();
+    ac.extra.insert("speeds_from_sim".into(), json!(fields));
+    validate(&ac)?;
+    Ok(ac)
+}
+
+/// Derives an [`Aircraft`] from the live SimVars (unanswered ones count as unknown).
+fn from_sim<S: AircraftData + ?Sized>(
+    sim: &mut S,
+    title: &str,
+    default_kind: &str,
+) -> Result<(Aircraft, DesignData), ProfileError> {
+    let kind = match sim.read_var("ENGINE TYPE", "enum") {
+        Some(t) => engine_kind(t as i64),
+        None => default_kind,
+    };
     let vs1 = num(sim, "DESIGN SPEED VS1", "knots");
     let engines = num(sim, "NUMBER OF ENGINES", "number") as i64;
     let data = DesignData {
@@ -453,10 +530,6 @@ pub fn derive_profile<S: AircraftData + ?Sized>(
         ap_available: sim.read_var("AUTOPILOT AVAILABLE", "bool").is_none_or(|v| v != 0.0),
         atc_model: String::new(),
     };
-    let ac = build_derived(&title, engine_kind(engine_type), &data)?;
-    if cache_result && !title.is_empty() && vs1 > 0.0 {
-        // only cache when the sim actually answered
-        save(&ac, &cache)?;
-    }
-    Ok(ac)
+    let ac = build_derived(title, kind, &data)?;
+    Ok((ac, data))
 }

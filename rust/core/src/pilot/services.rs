@@ -1,5 +1,5 @@
 //! What the pilot needs from the outside: radio, dashboard, airport search, weather, terrain. Every
-//! one is optional; most real modules are not ported yet.
+//! one is optional; the real ones live in atc/, weather.rs, terrain.rs.
 
 use serde_json::{Map, Value};
 
@@ -18,6 +18,9 @@ pub trait PilotSim: Sim {
     fn capabilities(&mut self) -> Option<Capabilities> {
         None
     }
+    fn weather_vars(&mut self) -> Option<crate::sim::WeatherReadout> {
+        None
+    }
     fn reconnect(&mut self) -> Result<(), String> {
         self.connect().map_err(|e| e.to_string())
     }
@@ -26,6 +29,9 @@ pub trait PilotSim: Sim {
 impl PilotSim for FakeSim {
     fn capabilities(&mut self) -> Option<Capabilities> {
         Some(FakeSim::capabilities(self))
+    }
+    fn weather_vars(&mut self) -> Option<crate::sim::WeatherReadout> {
+        Some(self.read_weather_vars())
     }
 }
 
@@ -41,6 +47,9 @@ where
     }
     fn capabilities(&mut self) -> Option<Capabilities> {
         Some(MsfsSim::capabilities(self))
+    }
+    fn weather_vars(&mut self) -> Option<crate::sim::WeatherReadout> {
+        Some(MsfsSim::read_weather_vars(self))
     }
     fn reconnect(&mut self) -> Result<(), String> {
         MsfsSim::reconnect(self).map_err(|e| e.to_string())

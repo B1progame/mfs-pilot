@@ -1,5 +1,5 @@
 //! Reads ATC options and picks one per phase goal (Python: atc/agent.py).
-//! Not wired into the flight loop yet.
+//! Wired into the flight loop by `link.rs`.
 
 use super::menu::AtcOption;
 use super::policy::{choose_option, AtcGoal};

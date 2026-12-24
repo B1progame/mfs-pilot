@@ -105,3 +105,24 @@ fn types_basics() {
     assert_eq!(serde_json::to_value(Phase::EngineStart).unwrap(), json!("engine_start"));
     assert_eq!(Phase::TaxiIn.as_str(), "taxi_in");
 }
+
+struct Titled(&'static str, f64);
+
+impl AircraftData for Titled {
+    fn detect_aircraft_title(&mut self) -> String {
+        self.0.into()
+    }
+    fn read_var(&mut self, name: &str, _unit: &str) -> Option<f64> {
+        (name == "DESIGN SPEED VS1").then_some(self.1)
+    }
+}
+
+#[test]
+fn sim_speeds_beat_only_unverified_profiles() {
+    let written = load_for_title("Cessna 208", profiles());
+    let ac = derive_profile(&mut Titled("Cessna 208", 65.0), profiles(), false, false).unwrap();
+    assert_eq!(ac.v_stall_clean, 65.0);
+    assert_eq!((ac.v_ref, ac.v_app), (written.v_ref, written.v_app));
+    let ac = derive_profile(&mut Titled("Cessna 172", 65.0), profiles(), false, false).unwrap();
+    assert_eq!(ac, load_for_title("Cessna 172", profiles()));
+}
