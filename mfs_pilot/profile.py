@@ -259,7 +259,8 @@ def derive_profile(sim, directory: Optional[PathLike] = None, *, cache_result: b
     """Profile for whatever aircraft is loaded in the sim.
 
     Order: hand-written profile matching the title > cached profiles/auto/<slug>.json >
-    freshly derived from live SimVars (then cached). Hand-written always wins.
+    freshly derived from live SimVars (then cached). A hand-written profile wins as it is, unless
+    it is marked extra["unverified"]: then the speeds the sim can give replace the written ones.
     """
     if directory is None:
         directory = Path(__file__).resolve().parent.parent / "profiles"
@@ -275,18 +276,68 @@ def derive_profile(sim, directory: Optional[PathLike] = None, *, cache_result: b
         if s > best_score:
             best, best_score = ac, s
     if best is not None:
-        return best
+        if not best.extra.get("unverified"):
+            return best
+        return merge_unverified(best, _from_sim(sim, title, best.extra.get("kind", "piston")))
     cache = directory / "auto" / f"{slugify(title)}.json"
     if cache.exists() and not refresh:
         try:
             return load(cache)
         except (ProfileError, OSError):
             pass
-    et = int(_num(sim, "ENGINE TYPE", "enum"))
-    vs1 = _num(sim, "DESIGN SPEED VS1")
-    ac = build_derived(
-        title, _KIND.get(et, "piston"),
-        vs0=_num(sim, "DESIGN SPEED VS0"), vs1=vs1, vc=_num(sim, "DESIGN SPEED VC"),
+    ac = _from_sim(sim, title, "piston")
+    if cache_result and title and ac.extra["inputs"]["vs1"] > 0:    # only when the sim answered
+        save(ac, cache)
+    return ac
+
+
+def merge_unverified(written: Aircraft, derived: Aircraft) -> Aircraft:
+    """Sim-derived speeds over an unverified profile; the profile fills gaps and keeps the rest."""
+    inputs = derived.extra["inputs"]
+    vs1, vs0 = inputs["vs1"], inputs["vs0"]
+    fields = []
+    if vs1 > 20:
+        fields += ["v_stall_clean", "vr", "v_climb"]
+        if 20 < vs0 < vs1:
+            fields += ["v_ref", "v_app", "v_flap_extend"]
+    ac = dataclasses.replace(written, extra=dict(written.extra),
+                             **{n: getattr(derived, n) for n in fields})
+
+    def take(name: str) -> None:
+        setattr(ac, name, getattr(derived, name))
+        fields.append(name)
+
+    if inputs["vc"] > max(ac.v_app, ac.v_climb):
+        ac.v_cruise = round(inputs["vc"], 1)
+        fields.append("v_cruise")
+    # written figures that do not fit the sim's stall speed give way too
+    if not ac.v_stall_clean < ac.v_ref:
+        take("v_ref")
+    if not ac.v_ref <= ac.v_app:
+        take("v_app")
+    if ac.v_flap_extend <= ac.v_app:
+        take("v_flap_extend")
+    if not ac.vr < ac.v_climb:
+        take("vr")
+        take("v_climb")
+    if ac.v_cruise <= max(ac.v_app, ac.v_climb):
+        ac.v_cruise = round(max(derived.v_cruise, ac.v_app + 20, ac.v_climb + 20), 1)
+        fields.append("v_cruise")
+    if ac.extra.get("vne_kt", 0) and ac.extra["vne_kt"] <= max(ac.v_cruise, ac.v_flap_extend):
+        del ac.extra["vne_kt"]
+    ac.extra["speeds_from_sim"] = sorted(set(fields))
+    return validate(ac)
+
+
+def _from_sim(sim, title: str, default_kind: str) -> Aircraft:
+    """Derive an Aircraft from the live SimVars (unanswered ones count as unknown)."""
+    try:
+        et = sim.read_var("ENGINE TYPE", "enum")
+    except Exception:  # noqa: BLE001
+        et = None
+    return build_derived(
+        title, default_kind if et is None else _KIND.get(int(et), "piston"),
+        vs0=_num(sim, "DESIGN SPEED VS0"), vs1=_num(sim, "DESIGN SPEED VS1"), vc=_num(sim, "DESIGN SPEED VC"),
         vto=_num(sim, "DESIGN TAKEOFF SPEED"), vminrot=_num(sim, "DESIGN SPEED MIN ROTATION"),
         cruise_alt=_num(sim, "DESIGN CRUISE ALT", "feet"),
         engines=int(_num(sim, "NUMBER OF ENGINES", "number")) or 1,
@@ -294,6 +345,3 @@ def derive_profile(sim, directory: Optional[PathLike] = None, *, cache_result: b
         flap_positions=int(_num(sim, "FLAPS NUM HANDLE POSITIONS", "number")),
         ap_available=_ap_available(sim),
     )
-    if cache_result and title and vs1 > 0:    # only cache when the sim actually answered
-        save(ac, cache)
-    return ac

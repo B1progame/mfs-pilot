@@ -5,14 +5,14 @@
     "DA-40"
   ],
   "engines": 1,
-  "vr": 59.0,
-  "v_climb": 80.0,
+  "vr": 67.0,
+  "v_climb": 72.0,
   "v_cruise": 125.0,
-  "v_app": 76.0,
-  "v_ref": 71.0,
-  "v_flap_extend": 91.0,
+  "v_app": 77.0,
+  "v_ref": 74.0,
+  "v_flap_extend": 98.0,
   "v_taxi_kt": 8.0,
-  "v_stall_clean": 54.0,
+  "v_stall_clean": 64.0,
   "flaps_takeoff": 0.0,
   "flaps_approach": 0.5,
   "flaps_landing": 1.0,
@@ -78,6 +78,6 @@
     "class": "piston",
     "vne_kt": 172.0,
     "flap_positions": 4,
-    "note": "Approximate published figures, not flight-tested in the sim."
+    "note": "DA40 NG figures. Checked against public sources (not the official handbook), not flight-tested in the sim."
   }
 }

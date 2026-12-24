@@ -5,12 +5,12 @@
     "SR-22"
   ],
   "engines": 1,
-  "vr": 75.0,
+  "vr": 73.0,
   "v_climb": 110.0,
   "v_cruise": 165.0,
   "v_app": 88.0,
-  "v_ref": 82.0,
-  "v_flap_extend": 119.0,
+  "v_ref": 79.0,
+  "v_flap_extend": 110.0,
   "v_taxi_kt": 8.0,
   "v_stall_clean": 70.0,
   "flaps_takeoff": 0.0,
@@ -76,8 +76,8 @@
     "unverified": true,
     "kind": "piston",
     "class": "piston",
-    "vne_kt": 204.0,
+    "vne_kt": 205.0,
     "flap_positions": 4,
-    "note": "Approximate published figures, not flight-tested in the sim."
+    "note": "Checked against public sources (not the official handbook), not flight-tested in the sim."
   }
 }

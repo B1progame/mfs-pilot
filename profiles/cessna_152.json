@@ -5,14 +5,14 @@
     "C152"
   ],
   "engines": 1,
-  "vr": 52.0,
-  "v_climb": 70.0,
+  "vr": 50.0,
+  "v_climb": 67.0,
   "v_cruise": 95.0,
   "v_app": 60.0,
-  "v_ref": 57.0,
+  "v_ref": 54.0,
   "v_flap_extend": 85.0,
   "v_taxi_kt": 8.0,
-  "v_stall_clean": 43.0,
+  "v_stall_clean": 40.0,
   "flaps_takeoff": 0.0,
   "flaps_approach": 0.5,
   "flaps_landing": 1.0,
@@ -78,6 +78,6 @@
     "class": "piston",
     "vne_kt": 149.0,
     "flap_positions": 4,
-    "note": "Approximate published figures, not flight-tested in the sim."
+    "note": "Checked against public sources (not the official handbook), not flight-tested in the sim."
   }
 }
