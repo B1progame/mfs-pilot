@@ -281,7 +281,11 @@ def _atc_agent(a, ui_objs=None):
             pass
         return opts
     menu.wait_for_menu = logged
-    return MenuAtc(menu)
+    reader = None
+    if os.environ.get("MFS_PILOT_COHERENT", "1") != "0":   # UNVERIFIED read-only clearance text (port 19999)
+        from .ui.coherent import text_reader
+        reader = text_reader(ROOT / "runs" / "coherent_dump.json")
+    return MenuAtc(menu, text_reader=reader)
 
 
 def _calibration_checklist(ac) -> list:
