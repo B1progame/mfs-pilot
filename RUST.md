@@ -13,7 +13,7 @@ Umfang (Stand 2026-12-23): rund 17 300 Zeilen Python, 4 800 Zeilen Tests.
 | 4 | Simulator: SimConnect.dll direkt, Testsimulator | sim/ | fertig: fake, msfs, Wetterwerte (rust/core/src/sim); noch nie gegen MSFS gelaufen |
 | 5 | Ablauf, Zeitraffer, Sicherheit, Logbuch | pilot.py, safety.py, logbook.py | offen |
 | 6 | Navigation und Flughaefen | nav/, divert.py | fertig (rust/core/src/nav, divert.rs); Live-Teil ungeprueft, noch nicht am Ablauf angeschlossen |
-| 7 | Bildschirm lesen (Windows-OCR), Funk, Karriere | ui/, atc/, career/ | offen |
+| 7 | Bildschirm lesen (Windows-OCR), Funk, Karriere | ui/, atc/, career/ | in Arbeit: atc und OCR-Textlogik fertig; career und ui offen |
 | 8 | Oberflaeche direkt in Tauri, Handy-Steuerung | web/ | offen |
 | 9 | Installer ohne Python, Python-Code loeschen | installer/ | offen |
 
@@ -45,3 +45,9 @@ Schritt 6:
   statt `default_source(sim)` waehlt der Aufrufer `AirportSource::new` oder `::live`; Warnungen gehen auf stderr.
 - Wie in Python uebernommen: ein 92-Byte-Landebahndatensatz wird im 80-Byte-Format gelesen, seine vier
   Kennzeichen (closed/landing) stimmen dann nicht. Sie werden derzeit nirgends benutzt.
+
+Schritt 7:
+- `atc/` (Menue, Regeln, Freigabetext, CommBus-Daten, Ablauf je Phase), `ui/ocr.rs` (Textvergleich wie difflib).
+- Tests: `rust/core/tests/atc.rs` vergleicht mit Python-Ergebnissen (`tests/data/gen_atc_traces.py`).
+- Nicht portiert: CommBus-Abo ueber SimConnect (`start`/`stop`); `atc/` ist noch nicht am Ablauf angeschlossen.
+- Nie gegen MSFS gelaufen.
