@@ -706,19 +706,19 @@ class Pilot:
         self._event("abort", reason=reason)
         self.goto(Phase.ABORT, reason)
 
-    def _ack_by_atc(self) -> None:
+    def _ack_by_atc(self) -> bool:
         """The game ignored Enter: answer through the ATC window (called by the mission watcher)."""
         from .ui.intercom import write_log
         ack = getattr(self.atc, "acknowledge", None)
         note = getattr(self.prompts, "note", write_log)
         if ack is None or self.yielded or self._cmd_paused or self.diverting:
             note("ATC window not used (no radio, paused or diverting)")
-            return
+            return False
         if not self._atc_lock.acquire(timeout=20.0):
             note("ATC window busy")
-            return
+            return False
         try:
-            ack(note)
+            return ack(note)
         finally:
             self._atc_lock.release()
 
