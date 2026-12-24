@@ -273,7 +273,11 @@ def _atc_agent(a, ui_objs=None):
             (ROOT / "runs").mkdir(exist_ok=True)
             with open(ROOT / "runs" / "atc.log", "a", encoding="utf-8") as f:
                 f.write(time.strftime("%H:%M:%S ") + repr(opts) + "\n")
-        except OSError:
+                if not opts:                            # menu not read: note what was on the screen
+                    img = menu.grab()
+                    seen = [] if img is None else [i.text for i in menu.ocr.read(img)]
+                    f.write("         screen: " + repr(seen)[:1500] + "\n")
+        except Exception:                       # diagnostics must never stop the radio
             pass
         return opts
     menu.wait_for_menu = logged
