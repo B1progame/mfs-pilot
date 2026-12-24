@@ -12,6 +12,7 @@ Sources, in priority order (``ScanResult.summary["source"]``):
 from __future__ import annotations
 
 import os
+import math
 import re
 import time
 import xml.etree.ElementTree as ET
@@ -426,6 +427,60 @@ def _nearest_cached_airport(lat: float, lon: float, airports_dir: str, max_m: fl
     return best
 
 
+def _off_route_m(pos: tuple, pts: list) -> float:
+    """Distance of ``pos`` (lat, lon) from the polyline ``pts``, in metres (flat earth, good enough here)."""
+    k = math.cos(math.radians(pos[0]))
+
+    def xy(p):
+        return ((p[1] - pos[1] + 180.0) % 360.0 - 180.0) * 111320.0 * k, (p[0] - pos[0]) * 111320.0
+
+    best = float("inf")
+    for a, b in zip(pts, pts[1:]):
+        (ax, ay), (bx, by) = xy(a), xy(b)
+        dx, dy = bx - ax, by - ay
+        ll = dx * dx + dy * dy
+        t = max(0.0, min(1.0, -(ax * dx + ay * dy) / ll)) if ll else 0.0
+        best = min(best, math.hypot(ax + t * dx, ay + t * dy))
+    return best
+
+
+def _take_over(st, pos, reader, airports_dir: str, res: ScanResult) -> bool:
+    """Airborne without a usable flight plan: plan a landing at the nearest suitable airport."""
+    ac = res.aircraft
+    if st is None or st.on_ground or pos is None or ac is None:
+        return False
+    try:
+        from . import divert as dv
+        dll = getattr(reader, "dll_path", None)
+        list_fn = (lambda: dv.read_airport_list(dll)) if dll else None
+        w = res.weather
+        wind = (w.wind_dir, w.wind_kt) if w.valid else None
+        source = dv.AirportSource(airports_dir, reader=reader, list_fn=list_fn)
+        cands = source.candidates(ac, pos[0], pos[1], wind, st.alt_msl_ft - st.alt_agl_ft)
+    except Exception as e:  # noqa: BLE001
+        res.problems.append(f"Kein Flugplan und Flughafensuche fehlgeschlagen ({type(e).__name__}: {e}).")
+        return False
+    if not cands:
+        res.problems.append("Kein Flugplan und kein Flughafen in den Daten gefunden - bitte im Sim "
+                            "einen Flugplan laden.")
+        return False
+    c = cands[0]
+    rw = c.runway
+    here_ft = 100.0 * round((st.alt_ind_ft or st.alt_msl_ft) / 100.0)
+    # dummy departure: where the aircraft is now (never used, the pilot joins the route from here)
+    dep = Runway(icao="????", ident=rw.ident, threshold_lat=pos[0], threshold_lon=pos[1],
+                 heading_true=st.heading_true, length_m=rw.length_m, elevation_ft=here_ft)
+    res.plan = Plan(origin="????", destination=c.icao, dep_runway=dep, arr_runway=rw,
+                    cruise_alt_ft=float(here_ft), waypoints=[])
+    res.found = True
+    res.problems.append(f"Kein Flugplan: ich fliege {c.icao} an und lande dort.")
+    if c.too_short:
+        res.problems.append(f"Landepiste nur {rw.length_m:.0f} m: kein passender Flughafen in der Naehe. "
+                            "Absturzgefahr.")
+    res.summary = _summary(res, "nearest", "????", c.icao, [], c.dist_nm, None, rw, here_ft)
+    return True
+
+
 def _fmt_wind(w: Weather) -> str:
     if not w.valid:
         return "unbekannt"
@@ -491,6 +546,15 @@ def _scan(sim, reader, airports_dir: str, plan_dirs, plan_files, res: ScanResult
                         "evtl. alter Plan, bitte pruefen.")
     if pf is None and not cands:
         problems.append("Keine .pln/.flt Plandatei gefunden.")
+
+    # An airborne aircraft far away from the route of the file: that is some older plan, not this flight.
+    if pf is not None and pos and st is not None and not st.on_ground \
+            and pf.get("departure_lla") and pf.get("destination_lla"):
+        pts = [pf["departure_lla"]] + [(w["lat"], w["lon"]) for w in pf["waypoints"][1:-1]
+                                       if w["lat"] is not None] + [pf["destination_lla"]]
+        if _off_route_m(pos, pts) > 80000.0:
+            problems.append(f"Plandatei ({Path(pf_path).name}) passt nicht zur Position - ignoriert.")
+            pf, pf_path = None, None
 
     # ---- origin / destination / waypoints
     source, origin, dest = "none", None, None
@@ -564,6 +628,8 @@ def _scan(sim, reader, airports_dir: str, plan_dirs, plan_files, res: ScanResult
             pos_hints[origin] = (pos[0], pos[1], st.alt_msl_ft if st else 0.0)
 
     if not origin or not dest or dest == "????":
+        if _take_over(st, pos, reader, airports_dir, res):
+            return
         res.found = False
         problems.append("Kein Flug im Sim erkannt: Weder GPS-Flugplan noch passende Plandatei.")
         res.summary = _summary(res, source, origin, dest, [], 0.0, None, None, "", pf_path)
@@ -575,6 +641,8 @@ def _scan(sim, reader, airports_dir: str, plan_dirs, plan_files, res: ScanResult
     if ap_o.lat is None and pos:
         ap_o.lat, ap_o.lon = pos
     if ap_d.lat is None:
+        if _take_over(st, pos, reader, airports_dir, res):
+            return
         res.found = False
         problems.append(f"Position des Zielflughafens {dest} unbekannt - Plan unvollstaendig.")
         res.summary = _summary(res, source, origin, dest, [], 0.0, None, None, "", pf_path)

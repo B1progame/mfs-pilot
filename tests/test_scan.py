@@ -209,3 +209,80 @@ def test_summary_is_json_friendly(tmp_path):
     for k in ("aircraft", "origin", "destination", "waypoints", "distance_nm", "cruise_alt_ft",
               "dep_runway", "arr_runway", "wind", "fuel", "source"):
         assert k in r.summary
+
+
+# ----------------------------------------------------------------------- airborne without a plan
+def _cache_airports(root):
+    from mfs_pilot.nav import facility
+    for icao in ("LSZH", "LSZR"):
+        g = facility.build_graph(FakeReader().read_airport(icao))
+        g.icao = icao
+        facility.save_cached(g, str(root))
+
+
+def _scan_no_plan(sim, root, **kw):
+    kw.setdefault("plan_files", [])
+    return S.scan_loaded_flight(sim, airports_dir=str(root), **kw)
+
+
+def _air(lat=47.45, lon=9.35, alt_ft=4000.0, heading=80.0):
+    return FakeSim.airborne(lat, lon, alt_ft, heading, 100.0, ground_elev_ft=1300.0, aircraft="c172")
+
+
+def test_airborne_without_plan_goes_to_nearest_airport(tmp_path):
+    _cache_airports(tmp_path)
+    res = _scan_no_plan(_air(), tmp_path)
+    assert res.found and res.plan.destination == "LSZR"
+    assert res.summary["source"] == "nearest" and res.summary["found"]
+    assert "Kein Flugplan: ich fliege LSZR an und lande dort." in res.problems
+    assert res.plan.cruise_alt_ft == pytest.approx(4000.0, abs=100.0)
+
+
+def test_airborne_ignores_plan_file_of_another_flight(tmp_path):
+    _cache_airports(tmp_path)
+    res = _scan_no_plan(_air(lat=45.0, lon=5.0), tmp_path, plan_files=[_write_pln(tmp_path)])
+    assert res.summary["source"] == "nearest"
+
+
+def test_airborne_keeps_matching_plan_file(tmp_path):
+    _cache_airports(tmp_path)
+    res = _scan_no_plan(_air(lat=47.62, lon=8.95), tmp_path, plan_files=[_write_pln(tmp_path)])
+    assert res.found and res.summary["source"] == "pln" and res.plan.destination == "LSZR"
+
+
+def test_on_ground_without_plan_stays_unchanged(tmp_path):
+    _cache_airports(tmp_path)
+    res = _scan_no_plan(_sim(), tmp_path)
+    assert not res.found and res.plan is None
+    assert any("Kein Flug im Sim erkannt" in p for p in res.problems)
+
+
+def test_airborne_without_any_airport_data(tmp_path):
+    res = _scan_no_plan(_air(), tmp_path)
+    assert not res.found and any("kein Flughafen" in p for p in res.problems)
+
+
+@pytest.mark.parametrize("lat,lon,alt_ft,heading", [
+    (47.45, 9.35, 4000.0, 80.0),     # 9 NM out, roughly lined up
+    (47.50, 9.75, 4500.0, 90.0),     # past the field, flying away
+    (47.485, 9.52, 5000.0, 260.0),   # high and close
+])
+def test_pilot_takes_over_and_lands_without_plan(tmp_path, lat, lon, alt_ft, heading):
+    from mfs_pilot import logbook
+    from mfs_pilot.pilot import Phase, Pilot
+    _cache_airports(tmp_path)
+    sim = _air(lat, lon, alt_ft, heading)
+    res = _scan_no_plan(sim, tmp_path)
+    rw = res.plan.arr_runway
+    sim.add_runway(rw)
+    sim.set_ils(rw)
+    pilot = Pilot(sim, res.aircraft, res.plan, atc=None, atc_async=False, taxi_in=False,
+                  logger=logbook.Logbook(enabled=False))
+    for _ in range(200000):
+        pilot.step()
+        if pilot.phase in (Phase.DONE, Phase.ABORT, Phase.SHUTDOWN) or sim.crashed:
+            break
+    st = sim.read()
+    assert not sim.crashed and pilot.phase != Phase.ABORT, pilot.phase
+    assert st.on_ground and st.gs_kt < 40.0, (pilot.phase, st.alt_agl_ft, st.gs_kt)
+    assert S.geo.distance_m(st.lat, st.lon, rw.threshold_lat, rw.threshold_lon) < rw.length_m + 200.0
