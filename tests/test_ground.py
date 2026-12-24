@@ -95,3 +95,24 @@ def test_at_least_4x_on_the_autopilot_until_the_approach():
         assert p.safety_cap(st, phase, time_to_tod_s=5.0, **kw)[0] >= 4.0
     assert p.safety_cap(st, Phase.DESCENT, time_to_final_s=20.0, **kw)[0] == 1.0
     assert p.safety_cap(st, Phase.DESCENT, engine_out=True, **kw)[0] == 1.0
+
+
+def test_unlocked_ignores_the_advisory_limit_in_cruise_only():
+    from mfs_pilot.web.bus import StatusBus
+
+    bus = StatusBus(sample_interval_s=0.0)
+    bus.push_command("rate_mode", "unlocked")
+    sim, ac, plan, dg, ag = build_demo("c172", seed=1)
+    pilot = Pilot(sim, ac, plan, taxi_graph=dg, arr_graph=ag)
+    st = _state()
+    pilot.rate.mode, pilot.rate.user_rate = "unlocked", 8.0
+    st.on_ground, st.alt_agl_ft, st.sim_rate = False, 2000.0, 1.0
+    pilot.phase = Phase.CRUISE
+    sim.set_sim_rate(1.0)
+    pilot._rate_set_t = -99.0
+    pilot._manage_rate(st)
+    assert sim.sim_rate == 8.0
+    pilot.phase = Phase.APPROACH
+    st.sim_rate, pilot._rate_set_t = 8.0, -99.0
+    pilot._manage_rate(st)
+    assert sim.sim_rate == 1.0

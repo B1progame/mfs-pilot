@@ -394,7 +394,7 @@ class StatusBus:
             elif name == "set_sim_rate_max":
                 self._sim_rate_max = value
             elif name == "set_sim_rate":
-                self._rate.update(mode="manual", user_rate=value)
+                self._rate.update(mode="unlocked" if self._rate.get("mode") == "unlocked" else "manual", user_rate=value)
             elif name == "rate_mode":
                 self._rate["mode"] = value
             elif name == "ack_alarm":

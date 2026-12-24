@@ -1101,7 +1101,7 @@ class Pilot:
             elif n == "set_sim_rate_max":
                 self.rate.max_rate = float(v)
             elif n == "set_sim_rate":
-                self.rate.mode = "manual"
+                self.rate.mode = "unlocked" if self.rate.mode == "unlocked" else "manual"
                 self.rate.user_rate = float(v)
                 self.rate._last_change = -1e9
             elif n == "rate_mode":
@@ -1310,7 +1310,11 @@ class Pilot:
         ctx = self._rate_ctx(st)
         cap, why = pol.safety_cap(st, self.phase, **ctx)
         forced = False
-        if pol.mode == "manual":
+        if (pol.mode == "unlocked" and self.phase in (Phase.CLIMB, Phase.CRUISE, Phase.DESCENT)
+                and not (self.engine_out or self.diverting or st.t < self._rate_urgent_until)):
+            # the user lifted the advisory limits; approach, landing, ground and emergencies still slow down
+            eff = pol.snap(pol.user_rate if pol.user_rate > 1.0 else pol.max_rate)
+        elif pol.mode in ("manual", "unlocked"):
             want = pol.snap(pol.user_rate)
             if want > cap + 1e-6:
                 eff, forced = pol.floor(cap), True

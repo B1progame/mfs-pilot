@@ -452,7 +452,7 @@ body.offline #app{grid-template-rows:minmax(0,1fr)}body.offline #app>#pHome{grid
  <footer id="rate">
   <span class="rl" data-t="simrate">Simulationsrate</span>
   <div class="sg" id="rates"></div>
-  <div class="sg txt" id="rmode"><button data-m="auto" data-t="auto">Auto</button><button data-m="manual" data-t="manual">Manuell</button></div>
+  <div class="sg txt" id="rmode"><button data-m="auto" data-t="auto">Auto</button><button data-m="manual" data-t="manual">Manuell</button><button data-m="unlocked" title="Keine Zeitraffer-Sperre in Steig-, Reise- und Sinkflug (auf eigenes Risiko)">Ohne Limit</button></div>
   <div id="rinfo"></div>
   <span class="rl" data-t="automax">Auto-Maximum</span>
   <div class="sg" id="rmax"></div>
@@ -676,7 +676,7 @@ function etaOf(it){if(it.eta_s==null)return null;return Math.max(0,it.eta_s-(Dat
 function renderMind(){
   const m=V.mind,ph=V.phase;
   $("mindCard").classList.toggle("skel",!m.now&&V.live&&!ph);setText($("mNow"),m.now||(ph?phName(ph):"-"));setText($("mWhy"),m.why||"-");
-  const md=$("mode");setText(md,m.mode_text||m.mode||(V.rate.mode==="manual"?T("manual"):T("auto")));
+  const md=$("mode");setText(md,m.mode_text||m.mode||(V.rate.mode==="unlocked"?"Ohne Limit":V.rate.mode==="manual"?T("manual"):T("auto")));
   const nx=(m.next||[]).slice(0,4),nel=$("mNext");
   sigSet(nel,JSON.stringify(nx.map(i=>[i.id,i.text,i.trigger,i.dist_nm])),()=>{nel.innerHTML="";nx.forEach((it,k)=>{const li=document.createElement("li");li.innerHTML="<span></span><span></span>";li.firstChild.textContent=it.text||"";
     const sub=it.dist_nm!=null?fmt(it.dist_nm,1)+" "+T("nm"):(it.trigger||"");if(sub){const e=document.createElement("em");e.textContent=sub;li.firstChild.appendChild(e);}li._k=k;nel.appendChild(li);});if(!nx.length)nel.innerHTML="<li><span class='empty'>-</span></li>";});

@@ -1,6 +1,6 @@
 [project]
 name = "mfs-pilot"
-version = "0.3.0b4"
+version = "0.3.0b5"
 description = "Hands-off MSFS 2024 pilot: taxi, takeoff, cruise, land, ATC, career loop"
 requires-python = ">=3.11"
 dependencies = ["numpy", "SimConnect", "mss", "paho-mqtt>=2.0", "cryptography>=42", "segno>=1.6", "pywin32; sys_platform == 'win32'"]
