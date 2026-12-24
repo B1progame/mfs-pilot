@@ -13,7 +13,7 @@ Umfang (Stand 2026-12-23): rund 17 300 Zeilen Python, 4 800 Zeilen Tests.
 | 4 | Simulator: SimConnect.dll direkt, Testsimulator | sim/ | fertig: fake, msfs, Wetterwerte (rust/core/src/sim); noch nie gegen MSFS gelaufen |
 | 5 | Ablauf, Zeitraffer, Sicherheit, Logbuch | pilot.py, safety.py, logbook.py | fertig (rust/core/src/pilot, safety.rs, logbook.rs); nur gegen den Testsimulator, Funk/Oberflaeche/Wetter/Gelaende noch nicht angeschlossen |
 | 6 | Navigation und Flughaefen | nav/, divert.py | fertig (rust/core/src/nav, divert.rs); Live-Teil ungeprueft, noch nicht am Ablauf angeschlossen |
-| 7 | Bildschirm lesen (Windows-OCR), Funk, Karriere | ui/, atc/, career/ | in Arbeit: atc und OCR-Textlogik fertig; career und ui offen |
+| 7 | Bildschirm lesen (Windows-OCR), Funk, Karriere | ui/, atc/, career/ | portiert: atc, career, ui (rust/core/src); noch nie gegen MSFS gelaufen, nicht an App und Ablauf angeschlossen |
 | 8 | Oberflaeche direkt in Tauri, Handy-Steuerung | web/ | offen |
 | 9 | Installer ohne Python, Python-Code loeschen | installer/ | offen |
 
@@ -63,7 +63,16 @@ Schritt 6:
   Kennzeichen (closed/landing) stimmen dann nicht. Sie werden derzeit nirgends benutzt.
 
 Schritt 7:
-- `atc/` (Menue, Regeln, Freigabetext, CommBus-Daten, Ablauf je Phase), `ui/ocr.rs` (Textvergleich wie difflib).
-- Tests: `rust/core/tests/atc.rs` vergleicht mit Python-Ergebnissen (`tests/data/gen_atc_traces.py`).
-- Nicht portiert: CommBus-Abo ueber SimConnect (`start`/`stop`); `atc/` ist noch nicht am Ablauf angeschlossen.
+- `atc/` (Menue, Regeln, Freigabetext, CommBus-Daten, Ablauf je Phase), `career/` (Bildschirme, Auftraege,
+  Flugplaner, Planbau, Schleife), `ui/` (OCR-Textvergleich wie difflib, Windows-OCR, Eingabe, Fenster mit
+  Bildschirmfoto, Intercom, Mission Steps).
+- Tests: `atc.rs`, `career.rs`, `flightplan.rs`, `ui.rs` vergleichen mit Python-Ergebnissen (`tests/data/gen_*`).
+  `career_loop.rs` (Schleife, Planbau) hat keinen Python-Vergleich. Kein Test sendet Tasten oder Klicks.
+- Nicht portiert: CommBus-Abo ueber SimConnect (`start`/`stop`), Dashboard-Meldungen und -Befehle der
+  Karriere (kommt mit Schritt 8), Screenshots im Debug-Ordner (nur JSON).
+- Nicht angeschlossen: `atc::agent` an `pilot::Atc` (MenuAtc), `career::run::Flyer` an den Ablauf,
+  `ui::mission` an einen Thread, die echten Windows-Teile an `MenuIo`, `CareerIo`, `PlannerIo`.
+- Anders als Python: Windows-OCR statt RapidOCR (liest evtl. anders, Schwellen am Spiel pruefen);
+  Bildschirmfoto ueber GDI statt mss (Prozess muss DPI-aware sein); Intercom-Log in UTC.
+- Wie in Python: der Karriere-Planer wartet auf "stuck", die Zustandsmaschine meldet aber "failed".
 - Nie gegen MSFS gelaufen.

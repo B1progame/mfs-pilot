@@ -1,5 +1,12 @@
 //! Screen reading and input (Python: mfs_pilot/ui/).
+pub mod input;
+#[cfg(windows)]
+pub mod intercom;
+pub mod mission;
 pub mod ocr;
+pub mod window;
+#[cfg(windows)]
+pub mod winocr;
 
 /// A screen grab: tightly packed BGR, `width * height * 3` bytes.
 #[derive(Clone, Debug, Default, PartialEq)]
