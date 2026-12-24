@@ -263,10 +263,7 @@ impl Logbook {
 
 /// All records of a log; a truncated last line (after a crash) is skipped.
 pub fn read(path: impl AsRef<Path>) -> io::Result<Vec<Value>> {
-    Ok(fs::read_to_string(path)?
-        .lines()
-        .filter_map(|l| serde_json::from_str(l.trim()).ok())
-        .collect())
+    Ok(fs::read_to_string(path)?.lines().filter_map(|l| serde_json::from_str(l.trim()).ok()).collect())
 }
 
 pub fn grade_touchdown(sink_fpm: f64, cross_m: Option<f64>, bounced: bool) -> &'static str {
@@ -306,10 +303,9 @@ fn py_repr(v: &Value) -> String {
         Value::Number(n) => n.to_string(),
         Value::String(s) => format!("'{s}'"),
         Value::Array(a) => format!("[{}]", a.iter().map(py_repr).collect::<Vec<_>>().join(", ")),
-        Value::Object(m) => format!(
-            "{{{}}}",
-            m.iter().map(|(k, v)| format!("'{k}': {}", py_repr(v))).collect::<Vec<_>>().join(", ")
-        ),
+        Value::Object(m) => {
+            format!("{{{}}}", m.iter().map(|(k, v)| format!("'{k}': {}", py_repr(v))).collect::<Vec<_>>().join(", "))
+        }
     }
 }
 
@@ -361,12 +357,7 @@ pub fn summarize(path: impl AsRef<Path>) -> io::Result<String> {
     let mut lines = vec![format!("Flight log {}", file_name(path))];
     if let Some(m) = recs.iter().find(|r| r["k"] == "meta") {
         let get = |k: &str| py_str(&m[k]);
-        lines.push(format!(
-            "  aircraft: {}   route: {} -> {}",
-            get("aircraft"),
-            get("origin"),
-            get("destination")
-        ));
+        lines.push(format!("  aircraft: {}   route: {} -> {}", get("aircraft"), get("origin"), get("destination")));
     }
     let (t0, t1) = span(&samples, end);
     lines.push(format!(
@@ -535,14 +526,10 @@ pub fn build_flight_note(path: impl AsRef<Path>, extra: &Map<String, Value>) -> 
         lines.push(format!("| {} | {} | {} |", py_str(&p["to"]), dur(num(p, "t") - t0), dur(next - num(p, "t"))));
     }
     lines.extend(["", "## Details", ""].map(String::from));
-    let air = samples
-        .iter()
-        .find(|s| (s["phase"] == "takeoff" || s["phase"] == "climb") && !truthy(s.get("on_ground")));
-    let takeoff_cross = stat
-        .iter()
-        .filter(|r| r["phase"] == "takeoff")
-        .map(|r| num(&r["status"], "cross_m").abs())
-        .reduce(f64::max);
+    let air =
+        samples.iter().find(|s| (s["phase"] == "takeoff" || s["phase"] == "climb") && !truthy(s.get("on_ground")));
+    let takeoff_cross =
+        stat.iter().filter(|r| r["phase"] == "takeoff").map(|r| num(&r["status"], "cross_m").abs()).reduce(f64::max);
     lines.push(match air {
         Some(a) => format!(
             "- Takeoff: liftoff at {:.0} kt{}",
@@ -624,8 +611,7 @@ pub fn build_flight_note(path: impl AsRef<Path>, extra: &Map<String, Value>) -> 
             format!(" ({})", alerts.join("; ").chars().take(200).collect::<String>())
         }
     ));
-    const BAD: [&str; 7] =
-        ["timeout", "taxi_stuck", "retry", "takeover", "engine_failure", "divert", "disconnect"];
+    const BAD: [&str; 7] = ["timeout", "taxi_stuck", "retry", "takeover", "engine_failure", "divert", "disconnect"];
     let mut anomalies: Vec<String> = events
         .iter()
         .filter(|e| e["name"].as_str().is_some_and(|n| BAD.contains(&n)))
@@ -648,7 +634,10 @@ pub fn build_flight_note(path: impl AsRef<Path>, extra: &Map<String, Value>) -> 
     tip(!gas.is_empty(), "Go-around flown: check approach speed/path gate tolerances for this aircraft.");
     tip(along.is_some_and(|a| a > 700.0), "Touchdown long: raise flare height or reduce approach speed margin.");
     tip(along.is_some_and(|a| a < 50.0), "Touchdown short: lower flare height / check glidepath aim point.");
-    tip(sink.is_some_and(|s| s.abs() > 300.0), "Firm landing: lengthen the flare (raise flare_height_ft / flare pitch).");
+    tip(
+        sink.is_some_and(|s| s.abs() > 300.0),
+        "Firm landing: lengthen the flare (raise flare_height_ft / flare pitch).",
+    );
     tip(cross.is_some_and(|c| c.abs() > 8.0), "Off centreline at touchdown: tune decrab or localizer tracking.");
     tip(bounced, "Bounce: reduce touchdown speed or flare pitch rate.");
     tip(!safety.is_empty(), "Safety watchdog fired: review the alerts above before the next flight.");
@@ -720,7 +709,14 @@ pub fn write_flight_note(
     let w = i.when;
     let stem = format!(
         "{:04}-{:02}-{:02}_{:02}{:02}_{}-{}_{}",
-        w.year, w.month, w.day, w.hour, w.minute, i.origin, i.destination, safe_name(&i.aircraft)
+        w.year,
+        w.month,
+        w.day,
+        w.hour,
+        w.minute,
+        i.origin,
+        i.destination,
+        safe_name(&i.aircraft)
     );
     let mut p = d.join(format!("{stem}.md"));
     if let Some(old) = rewrite.filter(|r| r.exists()) {
@@ -735,8 +731,18 @@ pub fn write_flight_note(
     let name = file_name(&p);
     let line = format!(
         "- {:04}-{:02}-{:02} {:02}:{:02} | {}->{} | {} | {} | {} | landing {} | in-game {} | [{name}]({name})",
-        w.year, w.month, w.day, w.hour, w.minute, i.origin, i.destination, i.aircraft, i.duration, i.verdict,
-        i.grade, i.ingame
+        w.year,
+        w.month,
+        w.day,
+        w.hour,
+        w.minute,
+        i.origin,
+        i.destination,
+        i.aircraft,
+        i.duration,
+        i.verdict,
+        i.grade,
+        i.ingame
     );
     let index = d.join("INDEX.md");
     let old = if index.exists() { fs::read_to_string(&index).ok()? } else { String::new() };

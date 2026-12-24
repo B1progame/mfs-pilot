@@ -11,3 +11,4 @@ pub mod safety;
 pub mod atc;
 pub mod ui;
 pub mod career;
+pub mod pilot;

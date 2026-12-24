@@ -88,7 +88,8 @@ fn writes_the_same_records() {
     let mut log = Logbook::create(&d, Some("run")).unwrap();
     log.meta(json!({"aircraft": "Cessna 172 (G1000)", "origin": "LOWI", "destination": "LOWS"}));
     log.phase(1.0, Phase::Preflight, Phase::Takeoff, "go");
-    let st = State { t: 2.0, ias_kt: 62.4, on_ground: false, alt_msl_ft: 1900.1234567, fuel_gal: 40.0, ..State::default() };
+    let st =
+        State { t: 2.0, ias_kt: 62.4, on_ground: false, alt_msl_ft: 1900.1234567, fuel_gal: 40.0, ..State::default() };
     log.sample(&st, Phase::Takeoff, false);
     log.sample(&st, Phase::Takeoff, false); // inside the sample period
     let status = json!({"cross_m": -3.25, "phase": "roll"});

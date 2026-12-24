@@ -348,6 +348,17 @@ impl Enroute {
 
     // ---- main
 
+    /// A new assigned altitude (ATC or mission): level off at it.
+    pub fn set_cruise_alt(&mut self, ft: f64) {
+        self.cruise_alt = ft;
+        self.levelled = false;
+    }
+
+    /// The waypoint being flown to.
+    pub fn waypoint(&self) -> Option<&Waypoint> {
+        self.wps.get(self.idx)
+    }
+
     /// `sim` is required while in `Ap` mode; an error from it is returned, as Python would raise.
     pub fn step(&mut self, st: &State, dt: f64, mut sim: Option<&mut dyn Sim>) -> SimResult<Controls> {
         if self.done || self.wps.is_empty() {
