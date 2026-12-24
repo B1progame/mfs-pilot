@@ -1,0 +1,84 @@
+{
+  "name": "Air Tractor AT-802",
+  "title_match": [
+    "AT-802",
+    "AT802",
+    "Air Tractor"
+  ],
+  "engines": 1,
+  "vr": 90.0,
+  "v_climb": 110.0,
+  "v_cruise": 170.0,
+  "v_app": 105.0,
+  "v_ref": 95.0,
+  "v_flap_extend": 122.0,
+  "v_taxi_kt": 10.0,
+  "v_stall_clean": 80.0,
+  "flaps_takeoff": 0.25,
+  "flaps_approach": 0.5,
+  "flaps_landing": 1.0,
+  "retractable_gear": false,
+  "climb_throttle": 0.95,
+  "cruise_throttle": 0.85,
+  "mixture_cruise": 1.0,
+  "flare_height_ft": 25.0,
+  "flare_pitch_deg": 4.0,
+  "approach_pitch_deg": -1.5,
+  "max_bank_deg": 20.0,
+  "glide_deg": 3.0,
+  "has_gps_ap": true,
+  "has_autothrottle": false,
+  "elevator_sign": 1,
+  "aileron_sign": 1,
+  "rudder_sign": 1,
+  "steering_sign": 1,
+  "start_sequence": [
+    {
+      "event": "TOGGLE_MASTER_BATTERY",
+      "value": null,
+      "wait": 0.5,
+      "skip_if": {
+        "var": "ELECTRICAL MASTER BATTERY",
+        "unit": "bool",
+        "gte": 0.5
+      }
+    },
+    {
+      "event": "ENGINE_AUTO_START",
+      "value": null,
+      "wait": 12.0,
+      "skip_if": {
+        "var": "GENERAL ENG COMBUSTION:1",
+        "unit": "bool",
+        "gte": 0.5
+      }
+    },
+    {
+      "event": "AVIONICS_MASTER_SET",
+      "value": 1,
+      "wait": 1.0
+    }
+  ],
+  "shutdown_sequence": [
+    {
+      "event": "PARKING_BRAKE_SET",
+      "value": 1,
+      "wait": 0.3
+    },
+    {
+      "event": "ENGINE_AUTO_SHUTDOWN",
+      "value": null,
+      "wait": 5.0
+    }
+  ],
+  "extra": {
+    "derived": false,
+    "verified": false,
+    "unverified": true,
+    "kind": "turboprop",
+    "class": "turboprop",
+    "vne_kt": 190.0,
+    "flap_positions": 3,
+    "note": "Approximate published figures, not flight-tested in the sim. Taildragger: ground steering and rotation may need tuning."
+  }
+}

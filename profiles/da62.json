@@ -1,0 +1,83 @@
+{
+  "name": "Diamond DA62",
+  "title_match": [
+    "DA62",
+    "DA-62"
+  ],
+  "engines": 2,
+  "vr": 80.0,
+  "v_climb": 110.0,
+  "v_cruise": 165.0,
+  "v_app": 95.0,
+  "v_ref": 88.0,
+  "v_flap_extend": 119.0,
+  "v_taxi_kt": 8.0,
+  "v_stall_clean": 72.0,
+  "flaps_takeoff": 0.0,
+  "flaps_approach": 0.5,
+  "flaps_landing": 1.0,
+  "retractable_gear": true,
+  "climb_throttle": 1.0,
+  "cruise_throttle": 0.75,
+  "mixture_cruise": 1.0,
+  "flare_height_ft": 15.0,
+  "flare_pitch_deg": 5.0,
+  "approach_pitch_deg": -2.0,
+  "max_bank_deg": 25.0,
+  "glide_deg": 3.0,
+  "has_gps_ap": true,
+  "has_autothrottle": false,
+  "elevator_sign": 1,
+  "aileron_sign": 1,
+  "rudder_sign": 1,
+  "steering_sign": 1,
+  "start_sequence": [
+    {
+      "event": "TOGGLE_MASTER_BATTERY",
+      "value": null,
+      "wait": 0.5,
+      "skip_if": {
+        "var": "ELECTRICAL MASTER BATTERY",
+        "unit": "bool",
+        "gte": 0.5
+      }
+    },
+    {
+      "event": "ENGINE_AUTO_START",
+      "value": null,
+      "wait": 12.0,
+      "skip_if": {
+        "var": "GENERAL ENG COMBUSTION:1",
+        "unit": "bool",
+        "gte": 0.5
+      }
+    },
+    {
+      "event": "AVIONICS_MASTER_SET",
+      "value": 1,
+      "wait": 1.0
+    }
+  ],
+  "shutdown_sequence": [
+    {
+      "event": "PARKING_BRAKE_SET",
+      "value": 1,
+      "wait": 0.3
+    },
+    {
+      "event": "ENGINE_AUTO_SHUTDOWN",
+      "value": null,
+      "wait": 5.0
+    }
+  ],
+  "extra": {
+    "derived": false,
+    "verified": false,
+    "unverified": true,
+    "kind": "piston",
+    "class": "piston",
+    "vne_kt": 205.0,
+    "flap_positions": 4,
+    "note": "Approximate published figures, not flight-tested in the sim."
+  }
+}
