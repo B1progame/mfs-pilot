@@ -77,6 +77,47 @@ def test_taxi_goes_to_the_hold_point_at_the_runway_end_not_to_an_intersection():
     assert g.route_to_runway(0, "35")[-1] == 3
 
 
+def _runway_03(points, edges):
+    """Runway 03-style airport: points are (metres along the runway, metres right of it (negative = left), ptype)."""
+    from mfs_pilot.nav.taxi_graph import TaxiGraph
+    from mfs_pilot.geo import offset
+
+    g = TaxiGraph("TEST")
+    for i, (along, cross, ptype) in points.items():
+        g.add_node(*offset(*offset(34.8437, -111.7946, 0.0, along), 90.0, cross), node_id=i, ptype=ptype)
+    for a, b in edges:
+        g.add_edge(a, b, "A")
+    g.add_runway("03", 34.8437, -111.7946, 0.0, 1558.0, 29.0)
+    g.finalize()
+    return g
+
+
+def test_sedona_shape_takes_the_connector_next_to_the_threshold():
+    # KSEZ 03: parallel taxiway A ends at connector A8; A7 and A6 are further down, all with hold nodes
+    g = _runway_03({1: (0, 0, 1), 2: (170, 0, 1), 3: (390, 0, 1), 4: (646, 0, 1),
+                    25: (219, -43, 1), 197: (221, -45, 5), 26: (223, -77, 1), 40: (390, -30, 1),
+                    66: (390, -42, 5), 39: (390, -77, 1), 59: (646, -44, 5), 401: (646, -57, 5),
+                    58: (646, -77, 1), 90: (693, -190, 1)},
+                   [(1, 2), (2, 3), (3, 4), (2, 25), (25, 197), (197, 26), (26, 39), (39, 58), (58, 90),
+                    (3, 40), (40, 66), (66, 39), (4, 59), (59, 401), (401, 58)])
+    assert g.runway_hold("03", 90) == 197
+    assert g.route_to_runway(90, "03")[-1] == 197
+
+
+def test_hold_of_an_angled_connector_near_the_threshold_that_joins_far_down_is_not_taken():
+    g = _runway_03({1: (0, 0, 1), 2: (400, 0, 1), 10: (30, -80, 5), 11: (200, -40, 1),
+                    20: (90, -60, 5), 21: (60, 0, 1), 30: (100, -150, 1)},
+                   [(1, 21), (21, 2), (10, 11), (11, 2), (20, 21), (30, 10), (30, 20)])
+    assert g.route_to_runway(30, "03")[-1] == 20
+
+
+def test_of_two_connectors_at_the_threshold_the_one_on_the_aircraft_side_is_taken():
+    g = _runway_03({1: (20, 0, 1), 10: (20, -40, 5), 11: (20, 45, 5), 30: (300, 100, 1), 31: (300, -100, 1)},
+                   [(10, 1), (11, 1), (30, 11), (31, 10)])
+    assert g.runway_hold("03", 30) == 11
+    assert g.runway_hold("03", 31) == 10
+
+
 def test_short_before_the_top_of_descent_the_cruise_may_still_run_fast():
     p, st = RatePolicy(max_rate=16.0, tod_margin_s=30.0, tod_lead_s=10.0, min_dwell_s=0.0), _state()
     st.on_ground, st.alt_agl_ft = False, 6000.0

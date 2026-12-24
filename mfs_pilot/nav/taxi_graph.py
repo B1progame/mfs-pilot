@@ -429,8 +429,55 @@ class TaxiGraph:
         r = self.nearest_node(rw["lat"], rw["lon"])
         return r[0] if r else None
 
+    def _runway_join(self, node: int, rw: dict) -> Tuple[float, float]:
+        """Where the pavement from ``node`` first reaches the runway: (metres along the runway from the
+        threshold, taxi metres to get there). A node with no way there counts from its own position."""
+        half = rw.get("width_m", 30.0) / 2.0
+        heap, seen = [(0.0, node)], set()
+        while heap:
+            d, i = heapq.heappop(heap)
+            if i in seen:
+                continue
+            seen.add(i)
+            along, cross = _along_cross(rw, self.nodes[i].lat, self.nodes[i].lon)
+            runway_node = any(e.kind == "runway" for _, e in self.adj[i])
+            if (runway_node or abs(cross) <= half) and -60.0 <= along <= rw["length_m"] + 60.0:
+                return along, d
+            for nbr, e in self.adj[i]:
+                if nbr not in seen and e.kind != "parking" and self.nodes[nbr].kind != "parking":
+                    heapq.heappush(heap, (d + e.length, nbr))
+        along, cross = _along_cross(rw, self.nodes[node].lat, self.nodes[node].lon)
+        return along, abs(cross)
+
+    def runway_hold(self, ident: str, start: Union[int, LatLon, None] = None) -> Optional[int]:
+        """The hold-short node for a full-length departure from runway end ``ident``, or None.
+
+        The connector that joins the runway nearest the threshold wins; how near the hold node itself
+        is to the threshold does not (an angled connector can start there and join far down). Among
+        connectors within 50 m of that one: the side of ``start`` first, then the line nearest the runway.
+        """
+        ident = norm_name(ident)
+        holds = self.runway_holds.get(ident)
+        if not holds:
+            return None
+        rw = self.runways[ident]
+        side = 0.0
+        if start is not None:
+            lat, lon = self.nodes[start].latlon if isinstance(start, int) else start
+            cross = _along_cross(rw, lat, lon)[1]
+            if abs(cross) > rw.get("width_m", 30.0) / 2.0:
+                side = math.copysign(1.0, cross)
+        join = {i: self._runway_join(i, rw) for i in holds}
+        first = min(a for a, _ in join.values())
+
+        def rank(i: int):
+            cross = _along_cross(rw, self.nodes[i].lat, self.nodes[i].lon)[1]
+            return (side * cross < 0.0, join[i][1])
+
+        return min((i for i in holds if join[i][0] <= first + 50.0), key=rank)
+
     def route_to_runway(self, start: Union[int, LatLon], ident: str, line_up: bool = False) -> List[int]:
-        """Route to the hold-short node of runway end ``ident`` (the one at the threshold). With ``line_up`` the
+        """Route to the hold-short node of runway end ``ident`` (see :meth:`runway_hold`). With ``line_up`` the
         route continues onto the runway entry node. Falls back to the node nearest the threshold
         if the airport has no associated hold-short nodes. [] if unreachable/unknown."""
         ident = norm_name(ident)
@@ -438,9 +485,7 @@ class TaxiGraph:
         if holds:
             # full length: the hold point at the runway end, not an intersection half way (the game's
             # missions want that one too); any other hold only if the end one cannot be reached
-            rw = self.runways[ident]
-            end = min(holds, key=lambda i: geo.distance_m(rw["lat"], rw["lon"], self.nodes[i].lat, self.nodes[i].lon))
-            r = self.route(start, [end]) or self.route(start, holds)
+            r = self.route(start, [self.runway_hold(ident, start)]) or self.route(start, holds)
         else:
             e = self.runway_entry(ident)
             r = self.route(start, e) if e is not None else []
