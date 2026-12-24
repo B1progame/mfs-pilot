@@ -27,7 +27,7 @@ impl WindowInfo {
 }
 
 #[cfg(windows)]
-pub use win::{capture, find_msfs_window, find_window, focus_window, is_covered, is_foreground};
+pub use win::{capture, capture_window, find_msfs_window, find_window, focus_window, is_covered, is_foreground};
 
 #[cfg(windows)]
 mod win {
@@ -37,6 +37,7 @@ mod win {
         BitBlt, ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
         GetDIBits, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, SRCCOPY,
     };
+    use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
     use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP};
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -151,6 +152,22 @@ mod win {
 
     /// Grab the client area from the screen as BGR.
     pub fn capture(win: &WindowInfo) -> Option<Image> {
+        grab(win, false)
+    }
+
+    /// The game window's own picture (PrintWindow), even while other windows cover it. `None` when
+    /// minimized or when the game does not hand one out.
+    pub fn capture_window(win: &WindowInfo) -> Option<Image> {
+        if unsafe { IsIconic(handle(win.hwnd)).as_bool() } {
+            return None;
+        }
+        let image = grab(win, true)?;
+        // one flat colour = no real picture
+        let first = image.data.first().copied()?;
+        image.data.iter().step_by(97).any(|&v| v.abs_diff(first) > 4).then_some(image)
+    }
+
+    fn grab(win: &WindowInfo, own: bool) -> Option<Image> {
         let (w, h) = (win.width(), win.height());
         if w <= 0 || h <= 0 {
             return None;
@@ -161,7 +178,12 @@ mod win {
             let dc = CreateCompatibleDC(Some(screen));
             let bitmap = CreateCompatibleBitmap(screen, w, h);
             let old = SelectObject(dc, bitmap.into());
-            let copied = BitBlt(dc, 0, 0, w, h, Some(screen), win.client.0, win.client.1, SRCCOPY).is_ok();
+            // 3 = PW_CLIENTONLY | PW_RENDERFULLCONTENT (needed for DirectX windows)
+            let copied = if own {
+                PrintWindow(handle(win.hwnd), dc, PRINT_WINDOW_FLAGS(3)).as_bool()
+            } else {
+                BitBlt(dc, 0, 0, w, h, Some(screen), win.client.0, win.client.1, SRCCOPY).is_ok()
+            };
             SelectObject(dc, old);
             let mut info = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {

@@ -22,6 +22,8 @@ from typing import Callable, Optional
 
 from ..ui.ocr import OcrItem, group_rows
 
+# the ATC key is a user binding; when it does nothing, stop wasting seconds on it for a while
+DEAD_AFTER, DEAD_FOR, OPEN_TIMEOUT = 2, 600.0, 3.0
 OPTION_RE = re.compile(r"^\s*(\d{1,2})\s*[.):\-]\s*(.+?)\s*$")
 NUMBER_ONLY_RE = re.compile(r"^\s*(\d{1,2})\s*[.):]?\s*$")
 
@@ -109,6 +111,10 @@ class AtcMenu:
         self._clock = clock
         self.settle = settle
         self.last_options: list = []
+        self._opened = False                # open() sent, the menu not yet seen
+        self._saw_screen = False
+        self._misses = 0
+        self._dead_until = float("-inf")
         if self.region is None:
             self.load_calibration()
 
@@ -141,11 +147,19 @@ class AtcMenu:
         return r
 
     # ---- actions ----
+    @property
+    def unavailable(self) -> bool:
+        """True while the open key did not bring up a menu lately (most likely not bound in MSFS)."""
+        return self._clock() < self._dead_until
+
     def open(self) -> None:
         """Press the ATC-menu key. Does not verify; call wait_for_menu_change / read_options."""
         if self.keys is None:
             raise RuntimeError("no key sender configured")
+        if self.unavailable:
+            return
         self.keys.press_key(self.open_key)
+        self._opened, self._saw_screen = True, False
         self._sleep(self.settle)
 
     def _crop(self, image):
@@ -161,6 +175,7 @@ class AtcMenu:
         if image is None:
             self.last_options = []
             return []
+        self._saw_screen = True
         if self.reader is not None:
             opts = list(self.reader(image))
         else:
@@ -193,7 +208,8 @@ class AtcMenu:
         self._sleep(self.settle)
 
     def close(self) -> None:
-        if self.keys is not None:                  # the ATC key toggles; Esc would open the game's pause menu
+        self._opened = False
+        if self.keys is not None and not self.unavailable:      # the ATC key toggles; Esc would open the game's pause menu
             self.keys.press_key(self.open_key)
 
     @staticmethod
@@ -214,11 +230,22 @@ class AtcMenu:
                 return None
             self._sleep(poll)
 
-    def wait_for_menu(self, timeout: float = 6.0, poll: float = 0.4) -> list:
-        """Wait until any options are visible. Returns [] on timeout."""
+    def wait_for_menu(self, timeout: float = OPEN_TIMEOUT, poll: float = 0.25) -> list:
+        """Wait until any options are visible. Returns [] on timeout, at once while unavailable."""
+        if self.unavailable:
+            self.last_options = []
+            return []
         end = self._clock() + timeout
         while True:
             opts = self.read_options()
             if opts or self._clock() >= end:
-                return opts
+                break
             self._sleep(poll)
+        if opts:
+            self._misses, self._opened = 0, False
+        elif self._opened and self._saw_screen:     # not counted when MSFS could not be seen at all
+            self._opened = False
+            self._misses += 1
+            if self._misses >= DEAD_AFTER:
+                self._misses, self._dead_until = 0, self._clock() + DEAD_FOR
+        return opts

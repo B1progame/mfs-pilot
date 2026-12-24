@@ -108,6 +108,10 @@ pub trait MenuIo {
     fn now(&mut self) -> f64;
 }
 
+// the ATC key is a user binding; when it does nothing, stop wasting seconds on it for a while
+const DEAD_AFTER: u32 = 2;
+const DEAD_FOR: f64 = 600.0;
+
 pub struct AtcMenu<I: MenuIo, O: Ocr> {
     pub io: I,
     pub ocr: O,
@@ -116,6 +120,10 @@ pub struct AtcMenu<I: MenuIo, O: Ocr> {
     pub calibration_path: Option<PathBuf>,
     pub settle: f64,
     pub last_options: Vec<AtcOption>,
+    opened: bool, // open() sent, the menu not yet seen
+    saw_screen: bool,
+    misses: u32,
+    dead_until: f64,
 }
 
 impl<I: MenuIo, O: Ocr> AtcMenu<I, O> {
@@ -128,6 +136,10 @@ impl<I: MenuIo, O: Ocr> AtcMenu<I, O> {
             calibration_path,
             settle: 0.35,
             last_options: Vec::new(),
+            opened: false,
+            saw_screen: false,
+            misses: 0,
+            dead_until: f64::NEG_INFINITY,
         };
         menu.load_calibration();
         menu
@@ -165,9 +177,19 @@ impl<I: MenuIo, O: Ocr> AtcMenu<I, O> {
         r
     }
 
+    /// True while the open key did not bring up a menu lately (most likely not bound in MSFS).
+    pub fn unavailable(&mut self) -> bool {
+        self.io.now() < self.dead_until
+    }
+
     /// Press the ATC-menu key. Does not verify.
     pub fn open(&mut self) -> Result<(), String> {
+        if self.unavailable() {
+            return Ok(());
+        }
         self.io.press_key(&self.open_key)?;
+        self.opened = true;
+        self.saw_screen = false;
         self.io.sleep(self.settle);
         Ok(())
     }
@@ -177,6 +199,7 @@ impl<I: MenuIo, O: Ocr> AtcMenu<I, O> {
             self.last_options.clear();
             return Vec::new();
         };
+        self.saw_screen = true;
         let items = match self.region {
             Some([x0, y0, x1, y1]) => self.ocr.read(&image.crop(x0, y0, x1, y1)),
             None => self.ocr.read(&image),
@@ -213,7 +236,10 @@ impl<I: MenuIo, O: Ocr> AtcMenu<I, O> {
 
     /// The ATC key toggles; Esc would open the game's pause menu.
     pub fn close(&mut self) {
-        let _ = self.io.press_key(&self.open_key);
+        self.opened = false;
+        if !self.unavailable() {
+            let _ = self.io.press_key(&self.open_key);
+        }
     }
 
     /// Poll until the visible options differ from `previous` (default: last read).
@@ -232,15 +258,33 @@ impl<I: MenuIo, O: Ocr> AtcMenu<I, O> {
         }
     }
 
-    /// Wait until any options are visible; empty on timeout. Python defaults: 6.0, 0.4.
+    /// Wait until any options are visible; empty on timeout, at once while unavailable.
+    /// Python defaults: 3.0, 0.25.
     pub fn wait_for_menu(&mut self, timeout: f64, poll: f64) -> Vec<AtcOption> {
+        if self.unavailable() {
+            self.last_options.clear();
+            return Vec::new();
+        }
         let end = self.io.now() + timeout;
-        loop {
+        let opts = loop {
             let opts = self.read_options();
             if !opts.is_empty() || self.io.now() >= end {
-                return opts;
+                break opts;
             }
             self.io.sleep(poll);
+        };
+        if !opts.is_empty() {
+            self.misses = 0;
+            self.opened = false;
+        } else if self.opened && self.saw_screen {
+            // not counted when MSFS could not be seen at all
+            self.opened = false;
+            self.misses += 1;
+            if self.misses >= DEAD_AFTER {
+                self.misses = 0;
+                self.dead_until = self.io.now() + DEAD_FOR;
+            }
         }
+        opts
     }
 }

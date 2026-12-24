@@ -1,33 +1,74 @@
 //! Watches the Career "Mission Steps" panel and presses Enter when the game asks for it
-//! (Python: ui/mission.py). The caller runs `check` every few seconds on its own thread.
+//! (Python: ui/mission.py). The caller runs `check` on its own thread, every `poll_period` seconds.
 
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 static WANTS: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)welcome|announce|announcement|intercom|via\s*radio").unwrap());
+    LazyLock::new(|| Regex::new(r"viaradio|viaintercom|welcome|announce|intercom").unwrap()); // without spaces
+static SPEAKING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^\s*you\b").unwrap());
+static CUT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"hold|stopbefore").unwrap());
 static RADIO: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)via\s*radio|hand\s*-?off|acknowledge|contact").unwrap());
-static PRESS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bpress\b").unwrap());
+// the OCR often drops the spaces ("Reach12000ft", "Climbto8000ft")
 static ALTITUDE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(?:climb|descend|maintain|reach)(?:\s+and\s+maintain)?(?:\s+to)?\s+(\d{1,2}[,.]?\d{3})\s*f(?:t|eet)")
-        .unwrap()
+    Regex::new(concat!(
+        r"(?i)(?:climb|descend|maintain|reach|steig(?:en|flug)|sink(?:en|flug)|erreichen|halten)",
+        r"(?:\s*(?:and\s*maintain|to|sie|auf|cruise|cruising|reiseflughöhe|reisehöhe|altitude|höhe|von))*",
+        r"\s*(\d{1,2}[,.]?\d{3})\s*(?:f(?:t|eet)|fu(?:ß|ss))",
+    ))
+    .unwrap()
 });
 
 const KEY_TRIES: u32 = 3;
 const ATC_TRIES: u32 = 3;
 const SLOW_REPEAT: f64 = 30.0;
+const CONFIRM_QUIET: f64 = 2.0;
+const SPEECH_MAX: f64 = 30.0;
+pub const RADIO_PROMPT: u8 = 1;
+pub const CABIN_PROMPT: u8 = 2;
 pub const ALARM_TEXT: &str = "Das Spiel nimmt die Antwort nicht an. Bitte im Spiel selbst Enter dr\u{fc}cken (oder im ATC-Fenster best\u{e4}tigen).";
 
-/// "Climb and maintain 8,000 ft" gives 8000.0; the last one wins.
+/// Every altitude the panel or the ATC subtitle asks for, in reading order.
+pub fn assigned_altitudes(text: &str) -> Vec<f64> {
+    let mut before = ' ';
+    let fixed: String = text
+        .chars()
+        .map(|c| {
+            // "8,0o0ft": a letter O right after a digit or separator is a zero
+            let zero = matches!(c, 'o' | 'O') && (before.is_ascii_digit() || matches!(before, ',' | '.'));
+            before = c;
+            if zero { '0' } else { c }
+        })
+        .collect();
+    ALTITUDE.captures_iter(&fixed).filter_map(|c| c[1].replace([',', '.'], "").parse().ok()).collect()
+}
+
+/// "Climb and maintain 8,000 ft" / "Reach8000ft" gives 8000.0; the last one wins.
 pub fn assigned_altitude(text: &str) -> Option<f64> {
-    ALTITUDE.captures_iter(text).last().and_then(|c| c[1].replace([',', '.'], "").parse().ok())
+    assigned_altitudes(text).pop()
+}
+
+/// Which answers the panel asks for (`RADIO_PROMPT` | `CABIN_PROMPT`). The subtitle behind " | " is
+/// spoken text, never a prompt. The OCR often drops spaces, so the match ignores them.
+pub fn prompts(text: &str) -> u8 {
+    let panel = text.split_once(" | ").map_or(text, |p| p.0).to_lowercase();
+    let letters: String = panel.chars().filter(char::is_ascii_lowercase).collect();
+    letters.split("press").skip(1).fold(0, |found, part| {
+        let part = CUT.split(part).next().unwrap_or("");
+        let part = &part[..part.len().min(90)];
+        if part.starts_with("ctrl") || part.starts_with("alt") || !WANTS.is_match(part) {
+            return found;
+        }
+        let cabin = part.contains("intercom") || (part.contains("welcome") && !part.contains("viaradio"));
+        found | if cabin { CABIN_PROMPT } else { RADIO_PROMPT }
+    })
 }
 
 /// "Press [Enter] to announce takeoff via radio" and friends. "Hold ALT+N to skip" is not one.
 pub fn wants_enter(text: &str) -> bool {
-    PRESS.is_match(text) && WANTS.is_match(text)
+    prompts(text) != 0
 }
 
 pub trait MissionActions {
@@ -40,8 +81,9 @@ pub trait MissionActions {
     fn has_fallback(&self) -> bool {
         false
     }
-    fn fallback(&mut self) -> Result<(), String> {
-        Ok(())
+    /// `Ok(false)`: the ATC window is of no use, carry on with the keys.
+    fn fallback(&mut self) -> Result<bool, String> {
+        Ok(true)
     }
     /// Raise (`Some`) or clear the app alarm.
     fn alarm(&mut self, _text: Option<&str>) -> Result<(), String> {
@@ -60,11 +102,38 @@ pub struct MissionWatcher<A: MissionActions> {
     pub altitude_ft: Option<f64>,
     pub alarmed: bool,
     last: f64,
+    open: u8,     // prompts being answered
+    misses: u32,  // reads in a row that no longer show one of them
+    prefer: u32,  // which Enter key worked last
+    used: u32,    // which one was pressed last
+    speech_since: Option<f64>,
+    no_atc: bool,
+    seen: Vec<Vec<f64>>, // altitudes of the last few reads
 }
 
 impl<A: MissionActions> MissionWatcher<A> {
     pub fn new(actions: A) -> Self {
-        MissionWatcher { actions, repeat: 8.0, tries: 0, pending: false, altitude_ft: None, alarmed: false, last: 0.0 }
+        MissionWatcher {
+            actions,
+            repeat: 6.0,
+            tries: 0,
+            pending: false,
+            altitude_ft: None,
+            alarmed: false,
+            last: f64::NEG_INFINITY,
+            open: 0,
+            misses: 0,
+            prefer: 0,
+            used: 0,
+            speech_since: None,
+            no_atc: false,
+            seen: Vec::new(),
+        }
+    }
+
+    /// How long to wait before the next `check`.
+    pub fn poll_period(&self) -> f64 {
+        if self.open != 0 { 0.5 } else { 1.0 }
     }
 
     pub fn check(&mut self, now: f64) {
@@ -72,19 +141,48 @@ impl<A: MissionActions> MissionWatcher<A> {
             self.pending = false;
             return;
         };
-        self.altitude_ft = assigned_altitude(&text).filter(|&a| a != 0.0).or(self.altitude_ft);
-        self.pending = wants_enter(&text);
-        if !self.pending {
-            if self.tries > 0 {
-                self.actions.note(&format!("prompt gone after {} tries", self.tries));
+        // the newest instruction wins: an old step or subtitle still on screen must not take over again
+        let read = assigned_altitudes(&text);
+        if let Some(&new) = read.iter().rev().find(|&a| !self.seen.iter().any(|old| old.contains(a))) {
+            self.altitude_ft = Some(new);
+        }
+        self.seen.push(read);
+        if self.seen.len() > 3 {
+            self.seen.remove(0);
+        }
+        let found = prompts(&text);
+        self.pending = found != 0;
+        if found & !self.open == 0 && found != self.open {
+            // one (or all) answered; right after a key press one bad read must not count
+            self.misses += 1;
+            if self.misses < 2 && now - self.last < self.repeat {
+                return;
             }
-            self.tries = 0;
-            if self.alarmed {
-                self.alarmed = false;
-                let done = self.actions.alarm(None);
-                self.report(done);
+            self.answered(found, now);
+        } else {
+            self.misses = 0;
+            if found & !self.open != 0 {
+                // a new prompt: answer at once
+                self.tries = 0;
+                self.last = f64::NEG_INFINITY;
+                self.no_atc = false;
+                self.open = found;
             }
+        }
+        if found == 0 {
             return;
+        }
+        if SPEAKING.is_match(text.split_once(" | ").map_or("", |p| p.1)) {
+            // our call is still running: wait for it
+            let since = *self.speech_since.get_or_insert(now);
+            if now - since < SPEECH_MAX {
+                if self.tries > 0 {
+                    self.last = self.last.max(now - self.repeat + CONFIRM_QUIET);
+                }
+                return;
+            }
+        } else {
+            self.speech_since = None;
         }
         if now - self.last < if self.alarmed { SLOW_REPEAT } else { self.repeat } {
             return;
@@ -93,11 +191,15 @@ impl<A: MissionActions> MissionWatcher<A> {
         self.tries += 1;
         let short: String = text.chars().take(200).collect();
         self.actions.note(&format!("try {}, prompt still there: {short:?}", self.tries));
-        let atc = if self.actions.has_fallback() && RADIO.is_match(&text) { ATC_TRIES } else { 0 };
+        let mut atc = if self.actions.has_fallback() && !self.no_atc && RADIO.is_match(&text) { ATC_TRIES } else { 0 };
         if KEY_TRIES < self.tries && self.tries <= KEY_TRIES + atc {
-            let done = self.actions.fallback();
-            self.report(done);
-            return;
+            match self.actions.fallback() {
+                Ok(false) => {
+                    self.no_atc = true;
+                    atc = 0;
+                }
+                done => return self.report(done.map(|_| ())),
+            }
         }
         if self.tries > KEY_TRIES + atc && !self.alarmed {
             self.alarmed = true;
@@ -105,8 +207,27 @@ impl<A: MissionActions> MissionWatcher<A> {
             let done = self.actions.alarm(Some(ALARM_TEXT));
             self.report(done);
         }
-        let done = if self.tries % 2 == 1 { self.actions.enter() } else { self.actions.other() };
+        self.used = (self.tries - 1 + self.prefer) % 2;
+        let done = if self.used == 0 { self.actions.enter() } else { self.actions.other() };
         self.report(done);
+    }
+
+    fn answered(&mut self, left: u8, now: f64) {
+        if self.tries > 0 {
+            self.actions.note(&format!("prompt gone after {} tries", self.tries));
+            self.prefer = self.used;
+        }
+        self.tries = 0;
+        self.misses = 0;
+        self.no_atc = false;
+        self.open = left;
+        // another prompt is still listed: give the game a moment, then answer it
+        self.last = if left != 0 { now - self.repeat + CONFIRM_QUIET } else { f64::NEG_INFINITY };
+        if self.alarmed {
+            self.alarmed = false;
+            let done = self.actions.alarm(None);
+            self.report(done);
+        }
     }
 
     fn report(&mut self, result: Result<(), String>) {
@@ -116,18 +237,19 @@ impl<A: MissionActions> MissionWatcher<A> {
     }
 }
 
-/// OCR of the top-right panel and the ATC subtitle, only while the game is in front and uncovered.
+/// OCR of the top-right panel and the ATC subtitle, from the game window itself (also while covered).
 #[cfg(windows)]
 pub fn read_panel(ocr: &mut dyn super::ocr::Ocr) -> Option<String> {
-    use super::window::{capture, find_msfs_window, is_covered, is_foreground};
-    let win = find_msfs_window().filter(|w| is_foreground(w) && !is_covered(w))?;
-    let image = capture(&win)?;
+    use super::window::{capture, capture_window, find_msfs_window, is_covered, is_foreground};
+    let win = find_msfs_window()?;
+    let image = capture_window(&win)
+        .or_else(|| if is_foreground(&win) && !is_covered(&win) { capture(&win) } else { None })?;
     let (w, h) = (image.width as f64, image.height as i64);
     let at = |f: f64, size: f64| (size * f) as i64;
     let mut words = |x0, y0, x1, y1| {
         ocr.read(&image.crop(x0, y0, x1, y1)).iter().map(|i| i.text.clone()).collect::<Vec<_>>().join(" ")
     };
-    let panel = words(at(0.68, w), 0, image.width as i64, h / 2);
+    let panel = words(at(0.72, w), 0, image.width as i64, h / 2);
     let subtitle = words(at(0.2, w), at(0.8, h as f64), at(0.8, w), at(0.93, h as f64));
     Some(format!("{panel} | {subtitle}"))
 }

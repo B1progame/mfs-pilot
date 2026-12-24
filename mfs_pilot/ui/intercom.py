@@ -30,12 +30,14 @@ def press_in_msfs(key: str, label: str, hold: float = 0.1) -> None:
             if win is not None:
                 note = f"could not bring MSFS to the front, {label} NOT sent"
                 for _ in range(5):
-                    focus_window(win)
-                    time.sleep(0.4)
+                    if not is_foreground(win):
+                        focus_window(win)
+                        time.sleep(0.4)
                     if is_foreground(win):          # never type into another program
                         InputController(window=find_msfs_window, dry_run=False).press_key(key, hold=hold)
                         note = f"{label} sent to {win.title}"
                         break
+                    time.sleep(0.2)
         except Exception as e:  # noqa: BLE001 - a missed key press must never stop the flight
             note = f"error: {e}"
         write_log(note)

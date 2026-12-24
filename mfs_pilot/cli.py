@@ -269,6 +269,8 @@ def _atc_agent(a, ui_objs=None):
     read = menu.wait_for_menu
 
     def logged(*args, **kw):                            # what the radio saw, for fixing it later
+        if menu.unavailable:
+            return read(*args, **kw)
         opts = read(*args, **kw)
         try:
             (ROOT / "runs").mkdir(exist_ok=True)
@@ -278,6 +280,9 @@ def _atc_agent(a, ui_objs=None):
                     img = menu.grab()
                     seen = [] if img is None else [i.text for i in menu.ocr.read(img)]
                     f.write("         screen: " + repr(seen)[:1500] + "\n")
+                    if menu.unavailable:
+                        f.write("         ATC window did not open twice: pausing it for 10 min. In MSFS bind "
+                                f"the key '{a.atc_key}' to the ATC window (Controls > Keyboard).\n")
         except Exception:                       # diagnostics must never stop the radio
             pass
         return opts
@@ -367,7 +372,8 @@ def cmd_auto(a) -> int:
         plan = scan.plan
         from .ui.intercom import press_enter
         return Pilot(sim, ac, plan, taxi_graph=builder.graph(plan.origin) if plan.origin else None,
-                     intercom=press_enter, prompts=prompts, weather_rules={"warn_only": True},   # warn, never cancel
+                     # with the panel reader, only ask it to look now: a blind Enter could answer twice
+                     intercom=prompts.poke if prompts else press_enter, prompts=prompts, weather_rules={"warn_only": True},   # warn, never cancel
                      arr_graph=builder.graph(plan.destination) if plan.destination else None,
                      atc=_atc_agent(a), rate_policy=RatePolicy(max_rate=a.max_rate, cruise_min_rate=4.0, tod_margin_s=30.0, tod_lead_s=10.0, min_dwell_s=30.0,
                                              hand_fly_max=1.0),   # live: hand flying swings above 1x

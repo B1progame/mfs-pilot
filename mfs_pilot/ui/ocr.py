@@ -143,7 +143,11 @@ class OcrEngine:
             pass
         try:
             from rapidocr_onnxruntime import RapidOCR  # type: ignore
-            self._engine, self._kind = RapidOCR(), "rapidocr_onnx"
+            try:            # game text is never upside down: skip the angle classifier
+                self._engine = RapidOCR(use_angle_cls=False)
+            except Exception:
+                self._engine = RapidOCR()
+            self._kind = "rapidocr_onnx"
         except Exception:
             self._engine, self._kind = None, None
 

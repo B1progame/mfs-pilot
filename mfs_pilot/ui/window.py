@@ -112,6 +112,42 @@ def is_covered(win) -> bool:
     return hits < 0.9 * len(grid) ** 2    # share of probe points that must hit the game
 
 
+def grab_window(win):
+    """BGR picture of the game window's own content (PrintWindow), even while other windows cover it.
+    None when minimized or when the game does not hand out a picture."""
+    try:
+        import ctypes
+        import numpy as np
+        import win32gui  # type: ignore
+        import win32ui  # type: ignore
+        w, h = win.width, win.height
+        if w <= 0 or h <= 0 or win32gui.IsIconic(win.hwnd):
+            return None
+        hdc = win32gui.GetDC(win.hwnd)
+        src = mem = bmp = None
+        try:
+            src = win32ui.CreateDCFromHandle(hdc)
+            mem = src.CreateCompatibleDC()
+            bmp = win32ui.CreateBitmap()
+            bmp.CreateCompatibleBitmap(src, w, h)
+            mem.SelectObject(bmp)
+            # 3 = PW_CLIENTONLY | PW_RENDERFULLCONTENT (needed for DirectX windows)
+            if not ctypes.windll.user32.PrintWindow(win.hwnd, mem.GetSafeHdc(), 3):
+                return None
+            img = np.frombuffer(bmp.GetBitmapBits(True), np.uint8).reshape(h, w, 4)[:, :, :3].copy()
+        finally:
+            if mem is not None:
+                mem.DeleteDC()
+            if bmp is not None:
+                win32gui.DeleteObject(bmp.GetHandle())
+            if src is not None:
+                src.DeleteDC()
+            win32gui.ReleaseDC(win.hwnd, hdc)
+        return img if img[::16, ::16].std() > 2.0 else None     # one flat colour = no real picture
+    except Exception:  # noqa: BLE001 - the caller falls back to a screen grab
+        return None
+
+
 class MsfsCapture:
     """Captures the client area of the MSFS window with mss. Returns BGR numpy arrays."""
 

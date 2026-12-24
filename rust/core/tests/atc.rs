@@ -198,3 +198,27 @@ fn agent_chooses_and_acknowledges() {
     a.request("taxi", goals_for("taxi"));
     assert_eq!(a.history.last().unwrap(), "taxi: no options visible");
 }
+
+struct Blind;
+impl Ocr for Blind {
+    fn read(&mut self, _: &Image) -> Vec<OcrItem> {
+        Vec::new()
+    }
+}
+
+#[test]
+fn menu_that_never_opens_is_left_alone_for_a_while() {
+    let mut m = AtcMenu::new(Fake::default(), Blind, None);
+    for _ in 0..2 {
+        m.open().unwrap();
+        assert!(m.wait_for_menu(3.0, 0.25).is_empty());
+        m.close();
+    }
+    let (keys, time) = (m.io.keys.len(), m.io.time);
+    assert!(m.unavailable());
+    m.open().unwrap();
+    assert!(m.wait_for_menu(3.0, 0.25).is_empty());
+    assert_eq!((m.io.keys.len(), m.io.time), (keys, time));
+    m.io.time += 601.0;
+    assert!(!m.unavailable());
+}

@@ -82,9 +82,9 @@ impl MissionActions for Game {
     fn has_fallback(&self) -> bool {
         true
     }
-    fn fallback(&mut self) -> Result<(), String> {
+    fn fallback(&mut self) -> Result<bool, String> {
         self.calls.push("fallback");
-        Ok(())
+        Ok(true)
     }
     fn alarm(&mut self, text: Option<&str>) -> Result<(), String> {
         self.calls.push(if text.is_some() { "alarm on" } else { "alarm off" });

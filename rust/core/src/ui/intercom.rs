@@ -27,8 +27,10 @@ pub fn press_in_msfs(key: &'static str, label: &'static str, hold: f64, log: Pat
         if let Some(win) = find_msfs_window() {
             note = format!("could not bring MSFS to the front, {label} NOT sent");
             for _ in 0..5 {
-                focus_window(&win);
-                std::thread::sleep(Duration::from_millis(400));
+                if !is_foreground(&win) {
+                    focus_window(&win);
+                    std::thread::sleep(Duration::from_millis(400));
+                }
                 // never type into another program
                 if is_foreground(&win) {
                     note = match InputController::new(WinInput, false).press_key(key, hold, &[]) {
@@ -37,6 +39,7 @@ pub fn press_in_msfs(key: &'static str, label: &'static str, hold: f64, log: Pat
                     };
                     break;
                 }
+                std::thread::sleep(Duration::from_millis(200));
             }
         }
         write_log(&log, &note);
