@@ -16,7 +16,7 @@ use crate::{find_root, push_log, Shared};
 
 const RELEASES: &str = "https://api.github.com/repos/B1progame/mfs-pilot/releases?per_page=20";
 const DOWNLOAD_PREFIX: &str = "https://github.com/B1progame/mfs-pilot/releases/download/";
-const CHECK_EVERY: Duration = Duration::from_secs(4 * 3600);
+const CHECK_EVERY: Duration = Duration::from_secs(15 * 60);
 const BUSY_RETRY: Duration = Duration::from_secs(5 * 60);
 /// A version that was installed but did not stick is not retried for this long.
 const RETRY_SAME_AFTER: u64 = 24 * 3600;
@@ -82,7 +82,7 @@ fn settings(app: &AppHandle) -> Value {
         .unwrap_or_else(|| json!({}))
 }
 
-fn save(app: &AppHandle, key: &str, val: Value) {
+pub(crate) fn save(app: &AppHandle, key: &str, val: Value) {
     let Some(p) = settings_path(app) else { return };
     let mut s = settings(app);
     s[key] = val;
@@ -94,6 +94,10 @@ fn save(app: &AppHandle, key: &str, val: Value) {
 
 pub fn enabled(app: &AppHandle) -> bool {
     settings(app)["enabled"].as_bool().unwrap_or(true)
+}
+
+pub fn on_top(app: &AppHandle) -> bool {
+    settings(app)["on_top"].as_bool().unwrap_or(false)
 }
 
 pub fn set_enabled(app: &AppHandle, on: bool) {

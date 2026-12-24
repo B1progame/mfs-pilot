@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::json;
-use tauri::menu::{CheckMenuItem, Menu, MenuItem};
+use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, WindowEvent};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
@@ -170,6 +170,27 @@ fn free_port(start: u16) -> Option<u16> {
     (start..start.saturating_add(40)).find(|p| TcpListener::bind(("127.0.0.1", *p)).is_ok())
 }
 
+/// What the settings page asks of the shell; the backend prints it on its output.
+fn shell_command(app: &AppHandle, sh: &Arc<Shared>, cmd: &str) {
+    match cmd {
+        "check_update" => updater::check_now(app.clone(), sh.clone()),
+        "autoupdate:1" => updater::set_enabled(app, true),
+        "autoupdate:0" => updater::set_enabled(app, false),
+        "on_top:1" => set_on_top(app, sh, true),
+        "on_top:0" => set_on_top(app, sh, false),
+        "fullscreen" => toggle_fullscreen(app.clone()),
+        _ => {}
+    }
+}
+
+fn set_on_top(app: &AppHandle, sh: &Shared, v: bool) {
+    sh.on_top.store(v, Ordering::SeqCst);
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_always_on_top(v);
+    }
+    updater::save(app, "on_top", serde_json::json!(v));
+}
+
 /// Spawn `cmd`, stream its output into the log, return the exit success.
 /// The child lives in `sh.child` so Quit / kill_child can stop it.
 fn run_logged(app: &AppHandle, sh: &Arc<Shared>, mut cmd: Command) -> (bool, Duration) {
@@ -197,8 +218,8 @@ fn run_logged(app: &AppHandle, sh: &Arc<Shared>, mut cmd: Command) -> (bool, Dur
             let (a, s) = (app.clone(), sh.clone());
             std::thread::spawn(move || {
                 for line in BufReader::new(r).lines().map_while(Result::ok) {
-                    if line.trim() == "MFS_SHELL:check_update" {
-                        updater::check_now(a.clone(), s.clone());
+                    if let Some(cmd) = line.trim().strip_prefix("MFS_SHELL:") {
+                        shell_command(&a, &s, cmd);
                         continue;
                     }
                     push_log(&a, &s, line);
@@ -580,10 +601,7 @@ fn toggle_fullscreen(app: AppHandle) {
 #[tauri::command]
 fn toggle_on_top(app: AppHandle, sh: tauri::State<Arc<Shared>>) -> bool {
     let v = !sh.on_top.load(Ordering::SeqCst);
-    sh.on_top.store(v, Ordering::SeqCst);
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.set_always_on_top(v);
-    }
+    set_on_top(&app, &sh, v);
     v
 }
 
@@ -709,16 +727,21 @@ fn main() {
             let top = MenuItem::with_id(app, "top", "Immer im Vordergrund", true, None::<&str>)?;
             let kill = MenuItem::with_id(app, "kill", "NOTAUS (Strg+Alt+K)", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
-            let upd = CheckMenuItem::with_id(app, "autoupd", "Automatisch aktualisieren", true,
-                updater::enabled(app.handle()), None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &full, &top, &upd, &kill, &quit])?;
+            let menu = Menu::with_items(app, &[&open, &full, &top, &kill, &quit])?;
+            // the settings page reads these through the backend, which inherits them
+            std::env::set_var("MFS_SHELL_VERSION", env!("CARGO_PKG_VERSION"));
+            if let Ok(dir) = app.path().app_config_dir() {
+                std::env::set_var("MFS_SHELL_CONFIG", dir);
+            }
+            if updater::on_top(app.handle()) {
+                set_on_top(app.handle(), &app.state::<Arc<Shared>>(), true);
+            }
             TrayIconBuilder::with_id("tray")
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("MFS Pilot")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(move |app, e| match e.id.as_ref() {
-                    "autoupd" => updater::set_enabled(app, upd.is_checked().unwrap_or(true)),
                     "open" => show_main(app),
                     "full" => { show_main(app); toggle_fullscreen(app.clone()) }
                     "top" => {

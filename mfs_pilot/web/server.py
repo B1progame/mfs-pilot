@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import math
 import threading
 import time
@@ -24,6 +25,22 @@ HOST = "127.0.0.1"
 STREAM_HZ = 10.0
 _LOCAL_HOSTS = ("127.0.0.1", "localhost", "[::1]")
 
+
+SHELL_COMMANDS = ("autoupdate:1", "autoupdate:0", "on_top:1", "on_top:0", "fullscreen")
+
+
+def _shell_state() -> dict:
+    """What the desktop shell told us about itself; {"shell": False} in a plain browser."""
+    version = os.environ.get("MFS_SHELL_VERSION")
+    if not version:
+        return {"shell": False}
+    try:
+        with open(os.path.join(os.environ.get("MFS_SHELL_CONFIG", ""), "update.json"), encoding="utf-8") as f:
+            saved = dict(json.load(f))
+    except (OSError, ValueError, TypeError):
+        saved = {}
+    return {"shell": True, "version": version, "autoupdate": saved.get("enabled", True) is not False,
+            "on_top": saved.get("on_top") is True}
 
 class _Handler(BaseHTTPRequestHandler):
     server_version = "mfs-pilot-ui"
@@ -65,10 +82,12 @@ class _Handler(BaseHTTPRequestHandler):
         return host in _LOCAL_HOSTS
 
     def _extra_get(self, path: str) -> bool:
-        if path not in ("/api/flights", "/api/aircraft", "/api/logs"):
+        if path not in ("/api/flights", "/api/aircraft", "/api/logs", "/api/shell"):
             return False
         if not self._host_ok() or not self._origin_ok():
             self._json(403, {"ok": False, "error": "forbidden"})
+        elif path == "/api/shell":
+            self._json(200, _shell_state())
         elif path == "/api/flights":
             self._json(200, extras.overview())
         elif path == "/api/logs":
@@ -148,10 +167,19 @@ class _Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/remote":
             return self._phone()
-        if path == "/api/update":
+        if path in ("/api/update", "/api/shell"):
             if not (self._origin_ok() and self._host_ok()):
                 return self._json(403, {"ok": False, "error": "forbidden origin"})
-            print("MFS_SHELL:check_update", flush=True)     # the desktop shell reads our output
+            cmd = "check_update"
+            if path == "/api/shell":
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                    cmd = str(json.loads(self.rfile.read(min(n, 1024)) or b"{}").get("cmd"))
+                except (ValueError, TypeError, AttributeError):
+                    cmd = ""
+                if cmd not in SHELL_COMMANDS:
+                    return self._json(400, {"ok": False, "error": "unknown command"})
+            print(f"MFS_SHELL:{cmd}", flush=True)     # the desktop shell reads our output
             return self._json(200, {"ok": True})
         if path not in ("/api/command", "/api/manual"):
             return self._send(404, b"not found", "text/plain")
