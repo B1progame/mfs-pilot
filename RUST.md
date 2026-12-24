@@ -12,7 +12,7 @@ Umfang (Stand 2026-12-23): rund 17 300 Zeilen Python, 4 800 Zeilen Tests.
 | 3 | Regler: Rollen, Start, Reiseflug, Anflug, Landung | ctrl/ | fertig: common, taxi, takeoff, enroute, approach, landing (rust/core/src/ctrl) |
 | 4 | Simulator: SimConnect.dll direkt, Testsimulator | sim/ | fertig: fake, msfs, Wetterwerte (rust/core/src/sim); noch nie gegen MSFS gelaufen |
 | 5 | Ablauf, Zeitraffer, Sicherheit, Logbuch | pilot.py, safety.py, logbook.py | offen |
-| 6 | Navigation und Flughaefen | nav/, divert.py | offen |
+| 6 | Navigation und Flughaefen | nav/, divert.py | fertig (rust/core/src/nav, divert.rs); Live-Teil ungeprueft, noch nicht am Ablauf angeschlossen |
 | 7 | Bildschirm lesen (Windows-OCR), Funk, Karriere | ui/, atc/, career/ | offen |
 | 8 | Oberflaeche direkt in Tauri, Handy-Steuerung | web/ | offen |
 | 9 | Installer ohne Python, Python-Code loeschen | installer/ | offen |
@@ -34,3 +34,14 @@ Schritt 4:
   TITLE als STRING256, Input Events.
 - Nicht portiert: `sim/probe.py`, `sim/scan_vars.py` (Diagnosewerkzeuge).
 
+Schritt 6:
+- `nav/taxi_graph.rs` (Rollnetz, Wege, Freigabetext, Wegpunkte, gleiches JSON), `nav/facility.rs`
+  (Datensaetze, Graph, Cache, Live-Leser), `divert.rs` (Ausweichflughafen).
+- Tests: `rust/core/tests/nav.rs` vergleicht mit Python-Ergebnissen (`tests/data/gen_nav_traces.py`,
+  `nav_traces.json`) an erfundenen Flughaefen. Die Dateien in `profiles/airports` sind nicht in git: fuer sie
+  stehen nur Ergebnisse mit Pruefsumme darin; fehlende oder geaenderte Dateien werden uebersprungen.
+- Nie gegen MSFS gelaufen: `FacilityReader`, Flughafenliste, Belagabfrage.
+- Anders als Python: statt Ausnahmen (leeres Netz, unbekannter Knoten) kommt ein leerer Weg zurueck;
+  statt `default_source(sim)` waehlt der Aufrufer `AirportSource::new` oder `::live`; Warnungen gehen auf stderr.
+- Wie in Python uebernommen: ein 92-Byte-Landebahndatensatz wird im 80-Byte-Format gelesen, seine vier
+  Kennzeichen (closed/landing) stimmen dann nicht. Sie werden derzeit nirgends benutzt.
