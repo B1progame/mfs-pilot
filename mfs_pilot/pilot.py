@@ -33,6 +33,7 @@ from .ctrl.landing import Landing
 from .ctrl.takeoff import Takeoff
 from .ctrl.taxi import TaxiController
 from .progress import FlightProgress
+from .ui.arrows import GameRouteGuide
 from .ui.ocr import normalize
 from .logbook import Logbook
 from .mind import Mind
@@ -533,6 +534,8 @@ class Pilot:
         self.arr_rw: Runway = plan.arr_runway
         self._taxi_name, self._hold_t = "", 0.0
         self.prompts, self._takeoff_wait = prompts, 0.0
+        # the game's own "Hold Short X NM" marker on screen (only with the real screen watcher)
+        self.guide = GameRouteGuide(self.graph, sim, log=self._event) if prompts is not None else None
         self._axes: dict = {}
         self._breakaway_t = 0.0
         self.terrain = TerrainWatch() if type(self.sim).__name__ == "MsfsSim" else None
@@ -1800,6 +1803,11 @@ class Pilot:
             self._said, self._say_t = 0, 0.0
             c.parking_brake = False
             return c
+        if self.guide is not None and self.phase == Phase.TAXI_OUT and self.sub in ("announce", "drive") \
+                and self.guide.update(st, self.clearance.runway or self.dep_rw.ident):
+            self._taxi_queue = self._plan_taxi_out(st)
+            if self.sub == "drive":
+                self._taxi_name, self.sub = "", "next"
         if self.sub == "announce":            # stand still: welcome the passengers, announce taxi
             self._say_t += dt
             if self._said < 2 and self._say_t >= 1.0 + 5.0 * self._said:
@@ -2164,6 +2172,8 @@ class Pilot:
         self.plan.parking_lat = self.plan.parking_lon = 0.0
         self.arr_graph = c.graph
         self.clearance = ParsedClearance()
+        if self.guide is not None:
+            self.guide.reset()
         self.go_arounds, self.sub, self._td_done = 0, "", False
         self._prog = None
         self.plan.waypoints = []
