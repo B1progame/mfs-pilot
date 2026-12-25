@@ -228,6 +228,7 @@ class TaxiGraph:
         self.adj: Dict[int, List[Tuple[int, Edge]]] = {}
         self.runways: Dict[str, dict] = {}        # ident -> {lat,lon (threshold), heading, length_m, width_m, ...}
         self.runway_holds: Dict[str, List[int]] = {}  # ident -> hold-short node ids
+        self.preferred_holds: Dict[str, int] = {}     # ident -> hold the game asked for (ui.arrows)
 
     # --- construction --------------------------------------------------------------------
     def add_node(self, lat: float, lon: float, node_id: Optional[int] = None, **kw) -> int:
@@ -542,7 +543,15 @@ class TaxiGraph:
         if the airport has no associated hold-short nodes. [] if unreachable/unknown."""
         ident = norm_name(ident)
         holds = self.runway_holds.get(ident, [])
-        if holds:
+        if self.preferred_holds.get(ident) in holds:
+            r = self.route_via_hold(start, ident, self.preferred_holds[ident])
+            if r:
+                holds = []                      # done: only the line-up tail below may still be added
+        else:
+            r = []
+        if r:
+            pass
+        elif holds:
             # full length: the hold point at the runway end, not an intersection half way (the game's
             # missions want that one too); any other hold only if the end one cannot be reached
             r = self.route(start, [self.runway_hold(ident, start)]) or self.route(start, holds)
@@ -555,6 +564,30 @@ class TaxiGraph:
                 tail = self.route(r[-1], e, runway_penalty=1.0)
                 r = r + tail[1:]
         return r
+
+    def route_via_hold(self, start: Union[int, LatLon], ident: str, hold: int) -> List[int]:
+        """Route to one particular hold of runway ``ident``. A hold at the start of the runway ends there.
+        A hold further down (intersection) continues through it onto the runway and back-taxis to the
+        threshold, so the take-off still has the full length. [] if that is not possible."""
+        ident = norm_name(ident)
+        rw, entry = self.runways.get(ident), self.runway_entry(ident)
+        r = self.route(start, hold)
+        if not rw or entry is None or not r or self._runway_join(hold, rw)[0] <= 400.0:
+            return r
+        came_from = r[-2] if len(r) > 1 else None          # carry on through the hold, never back
+        heap, seen = [(0.0, hold, [hold])], set()
+        while heap:
+            d, i, path = heapq.heappop(heap)
+            if i in seen:
+                continue
+            seen.add(i)
+            if any(e.kind == "runway" for _, e in self.adj[i]) or self.on_runway(ident, self.nodes[i].latlon):
+                back = self.route(i, entry, runway_penalty=1.0)
+                return r + path[1:] + back[1:] if back else []
+            for nbr, e in self.adj[i]:
+                if nbr != came_from and nbr not in seen and e.kind != "parking" and self.nodes[nbr].kind != "parking":
+                    heapq.heappush(heap, (d + e.length, nbr, path + [nbr]))
+        return []
 
     def route_to_parking(self, start: Union[int, LatLon], spot: Union[int, str, None] = None) -> List[int]:
         """Route to a parking spot (id or label). ``None`` = nearest parking by route cost."""
