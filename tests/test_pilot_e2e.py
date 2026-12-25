@@ -144,8 +144,7 @@ def test_rate_policy_tod_margin_and_hand_fly_cap():
     p2 = RatePolicy(max_rate=4.0, tod_margin_s=150.0)
     assert p2.target(_air(), Phase.CRUISE, ap_engaged=True, hand_fly=False, time_to_tod_s=350) == 2.0
     p3 = RatePolicy(max_rate=4.0)
-    assert p3.target(_air(), Phase.CRUISE, ap_engaged=False, hand_fly=True) == 2.0       # capped
-    assert p3.target(_air(t=1001, r_rate=3.0), Phase.CRUISE, ap_engaged=False, hand_fly=True) == 1.0
+    assert p3.target(_air(), Phase.CRUISE, ap_engaged=False, hand_fly=True) == 1.0       # hand flying
 
 
 def test_rate_policy_dwell_and_instant_drop():

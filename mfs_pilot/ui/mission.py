@@ -54,6 +54,18 @@ def prompts(text: str) -> frozenset:
     return frozenset(found)
 
 
+def taxi_hold(text: str) -> bool:
+    """No taxi yet: "Wait for clearance", or a taxi call on the radio still to be made."""
+    panel = re.sub(r"[^a-z]", "", text.partition(" | ")[0].lower())
+    if "waitforclearance" in panel:
+        return True
+    for part in panel.split("press")[1:]:
+        part = re.split(r"hold|stopbefore", part)[0][:90]
+        if "viaradio" in part and "taxi" in part:
+            return True
+    return False
+
+
 def wants_enter(text: str) -> bool:
     """'Press [Enter] to announce takeoff via radio' and friends. 'Hold ALT+N to skip' is not one."""
     return bool(prompts(text))
@@ -73,6 +85,7 @@ class MissionWatcher:
         self.tries = 0
         self.enter, self.period, self.repeat = enter, period, repeat
         self.pending = False              # True while the panel still asks for Enter
+        self.taxi_hold = False            # panel forbids taxiing; kept while the game is not visible
         self.altitude_ft = None           # last altitude the game or ATC asked for
         self._seen: list = []             # altitudes of the last few reads
         self._last = float("-inf")
@@ -89,6 +102,7 @@ class MissionWatcher:
         if text is None:                  # MSFS not visible: nothing known
             self.pending = False
             return
+        self.taxi_hold = taxi_hold(text)
         found = assigned_altitudes(text)
         # the newest instruction wins: an old step or subtitle still on screen must not take over again
         new = [a for a in found if not any(a in old for old in self._seen)]

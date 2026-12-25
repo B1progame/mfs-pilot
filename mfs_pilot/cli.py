@@ -375,8 +375,7 @@ def cmd_auto(a) -> int:
                      # with the panel reader, only ask it to look now: a blind Enter could answer twice
                      intercom=prompts.poke if prompts else press_enter, prompts=prompts, weather_rules={"warn_only": True},   # warn, never cancel
                      arr_graph=builder.graph(plan.destination) if plan.destination else None,
-                     atc=_atc_agent(a), rate_policy=RatePolicy(max_rate=a.max_rate, cruise_min_rate=4.0, tod_margin_s=30.0, tod_lead_s=10.0, min_dwell_s=30.0,
-                                             hand_fly_max=1.0),   # live: hand flying swings above 1x
+                     atc=_atc_agent(a), rate_policy=RatePolicy(max_rate=a.max_rate, cruise_min_rate=4.0, tod_margin_s=30.0, tod_lead_s=10.0, min_dwell_s=30.0),
                      logger=Logbook(ROOT / "runs", name="auto"), takeover="off", bus=bus,
                      caps=sim.capabilities())
 

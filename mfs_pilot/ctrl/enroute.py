@@ -79,6 +79,7 @@ class Enroute:
         self.spd_pitch = SpeedPitch(aircraft)
         self.thr = SpeedThrottle(aircraft)
         self._hand_sub: Optional[str] = None      # "spd_pitch" | "vs_pitch"
+        self._recover = False
         self._pitch_cmd = 0.0
         self._wca = 0.0
         self.floor_ft = 0.0                        # terrain: never aim below this far from the arrival
@@ -284,7 +285,7 @@ class Enroute:
                  (self.end_alt if self.phase == "descent" else self.cruise_alt) - alt,
                  speed_tgt=spd, done=self.done, ap_fail=self.ap_fail_reason)
         if self.mode == "hand" and self._ap_retry_at is not None and st.t >= self._ap_retry_at \
-                and st.alt_agl_ft > 1000.0 and abs(st.bank_deg) < 10.0:
+                and st.alt_agl_ft > 1000.0 and abs(st.bank_deg) < 10.0 and not self._recover:
             self._ap_retry()
         if self.mode == "ap":
             c = self._step_ap(st, dt, tcmd, xtk, togo, spd)
@@ -298,9 +299,35 @@ class Enroute:
         return c
 
     # ------------------------------------------------------------------ hand flying
+    def _unusual(self, st: State) -> bool:
+        """Upset: recover first, navigate afterwards. Ends only once clearly calm again."""
+        if self._recover:
+            self._recover = not (abs(st.bank_deg) < 10.0 and -5.0 < st.pitch_deg < 12.0 and st.vs_fpm > -1000.0
+                                 and st.ias_kt > ias_floor(self.ac, st.flaps) + 3.0)
+        else:
+            self._recover = (abs(st.bank_deg) > 35.0 or not -12.0 <= st.pitch_deg <= 18.0
+                             or st.vs_fpm < -1800.0 or st.ias_kt < ias_floor(self.ac, st.flaps) - 3.0)
+        return self._recover
+
+    def _recovery(self, st: State, dt: float, c: Controls) -> Controls:
+        """Wings level, gentle pitch; idle only when diving fast, otherwise climb power."""
+        floor = ias_floor(self.ac, st.flaps)
+        slow = st.ias_kt < floor + 3.0
+        pc = -2.0 if slow else 3.0
+        self._pitch_cmd = slew(self._pitch_cmd or st.pitch_deg, pc, 5.0, dt)
+        c.elevator = self.att.elevator(self._pitch_cmd, st, dt)
+        c.aileron = self.att.aileron(0.0, st, dt)
+        c.throttle = 0.0 if st.ias_kt > 1.15 * self.ac.v_cruise else self.ac.climb_throttle
+        self._hand_sub = None            # fresh vertical controller afterwards
+        self._vs_cmd_smooth = None
+        self.status["bank_cmd"] = 0.0
+        return c
+
     def _step_hand(self, st: State, dt: float, tcmd: float, togo: float, spd: float,
                    c: Controls) -> Controls:
         ac = self.ac
+        if self._unusual(st):
+            return self._recovery(st, dt, c)
         alt = self._alt(st)
         floor = ias_floor(ac, st.flaps)
         climbing = self.phase == "climb"
@@ -331,11 +358,15 @@ class Enroute:
             if st.ias_kt < floor + 3.0:
                 vs_use = min(vs_use, 0.0)
             pmax = 12.0 if not climbing else 14.0
-            pc = self.vs_pitch.update(vs_use, st, dt, -10.0, pmax)
+            pc = self.vs_pitch.update(vs_use, st, dt, -7.0, pmax)
             ff = ac.climb_throttle if climbing else \
                 (0.35 * ac.cruise_throttle if self.phase == "descent" else ac.cruise_throttle)
             tmin = 0.0
             thr = self.thr.update(spd, st, dt, ff=ff, tmin=tmin, tmax=ac.climb_throttle)
+            target = self.end_alt if self.phase == "descent" else self.cruise_alt
+            # climbing needs power, whatever the speed hold thinks
+            if (vs_use > 150.0 or target - alt > 200.0) and st.ias_kt < spd + 20.0:
+                thr = self.thr.out = ac.climb_throttle
             self.status["vs_cmd"] = vs_use
         if st.ias_kt < floor:
             pc = min(pc, st.pitch_deg - 1.5)
@@ -345,7 +376,7 @@ class Enroute:
         c.throttle = thr
         # ---- lateral
         terr = geo.wrap180(tcmd - track_for_state(st))
-        bank = bank_for_track(terr, st.ias_kt, self._bank_limit(st))
+        bank = bank_for_track(terr, st.ias_kt, min(20.0, self._bank_limit(st)))
         c.aileron = self.att.aileron(bank, st, dt)
         if self.att.trim is not None:
             c.trim = self.att.trim

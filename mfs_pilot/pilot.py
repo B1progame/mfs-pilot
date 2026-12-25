@@ -37,6 +37,7 @@ from .ui.ocr import normalize
 from .logbook import Logbook
 from .mind import Mind
 from .nav.taxi_graph import fillet_latlon, norm_name
+from .airdata import AirspeedCheck
 from .profile import _AUTO_SHUTDOWN, _AUTO_START
 from .safety import SafetyMonitor
 from .terrain import TerrainWatch
@@ -52,11 +53,11 @@ AIR_PHASES = (Phase.CLIMB, Phase.CRUISE, Phase.DESCENT, Phase.APPROACH, Phase.LA
 # ======================================================================================== rate
 @dataclass
 class RatePolicy:
-    """Sim-rate management. 1x on the ground, below ``low_agl_ft``, in approach, near TOD or any
-    turn; ``max_rate`` only in straight, level cruise with the autopilot engaged. Hand-flying is
-    capped at ``hand_fly_max`` and only while not turning."""
+    """Sim-rate management. ``max_rate`` only in straight, level cruise with the autopilot engaged.
+    On the autopilot, climb/cruise/descent never drop below ``cruise_min_rate`` for small things
+    (turns, bumps, sink, low ground, TOD). Always 1x on the ground, in approach, hand flying, in an
+    unusual attitude or with any other real danger (see ``danger``)."""
     max_rate: float = 4.0
-    hand_fly_max: float = 2.0
     cruise_min_rate: float = 1.0         # autopilot cruise: small bumps and turns do not go below this
     low_agl_ft: float = 3000.0
     cruise_low_agl_ft: float = 700.0     # level on the autopilot in cruise: high ground below is fine
@@ -66,11 +67,13 @@ class RatePolicy:
     turn_deg: float = 8.0
     max_turn_rate_dps: float = 1.0
     min_dwell_s: float = 10.0            # between increases
+    safe_agl_ft: float = 500.0           # safely airborne
     mode: str = "auto"                   # "auto": the pilot picks the rate; "manual": the user's rate
     user_rate: float = 1.0               # manual mode: wanted rate (0.25 .. 16)
     final_lead_nm: float = 8.0           # the approach starts about this far from the runway
     _last_change: float = field(default=-1e9, repr=False)
     _current: float = field(default=1.0, repr=False)
+    reason: str = field(default="", repr=False)     # why target() picked less than the maximum
     RATES = (1.0, 2.0, 4.0, 8.0, 16.0)
     ALL_RATES = (0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0)
 
@@ -84,6 +87,18 @@ class RatePolicy:
         ok = [r for r in cls.ALL_RATES if r <= cap + 1e-9]
         return ok[-1] if ok else cls.ALL_RATES[0]
 
+    def danger(self, st: State, phase: Phase, *, ap_engaged: bool, terrain_close: bool = False) -> str:
+        """A real danger in climb/cruise/descent: 1x in every rate mode. "" = none."""
+        if phase not in (Phase.CLIMB, Phase.CRUISE, Phase.DESCENT) or st.on_ground:
+            return ""
+        if not ap_engaged:
+            return "hand-flown"
+        if abs(st.bank_deg) > 35.0 or not -12.0 <= st.pitch_deg <= 18.0 or st.vs_fpm < -2500.0:
+            return "unusual attitude"
+        if st.alt_agl_ft < self.safe_agl_ft or (terrain_close and st.alt_agl_ft < 1000.0):
+            return "terrain close"
+        return ""
+
     def safety_cap(self, st: State, phase: Phase, *, ap_engaged: bool, hand_fly: bool,
                    turn_pending: bool = False, time_to_tod_s: Optional[float] = None,
                    time_to_final_s: Optional[float] = None, atc_pending: bool = False,
@@ -93,6 +108,7 @@ class RatePolicy:
         mode (and bounds the automatic one). Lead times scale with the rate: ``time_to_*`` are sim
         seconds and the margin is wall-clock seconds, so a faster rate needs a longer lead."""
         cap, why = 16.0, ""
+        danger = ""
 
         def lim(c: float, reason: str) -> None:
             nonlocal cap, why
@@ -113,14 +129,17 @@ class RatePolicy:
         elif phase in (Phase.APPROACH, Phase.LANDING):
             lim(1.0, "approach and landing")
         else:
+            danger = self.danger(st, phase, ap_engaged=ap_engaged, terrain_close=terrain_close)
+            if danger:
+                lim(1.0, danger)
             if st.alt_agl_ft < self._low_agl(st, phase, ap_engaged, terrain_close):
                 lim(1.0, "low altitude")
-            if phase == Phase.CLIMB:
-                lim(4.0 if ap_engaged else 1.0, "climb" if ap_engaged else "hand-flown")
+            if danger:
+                pass
+            elif phase == Phase.CLIMB:
+                lim(max(4.0, self.cruise_min_rate), "climb")
             elif phase == Phase.DESCENT:
-                lim(4.0 if ap_engaged else 1.0, "descent" if ap_engaged else "hand-flown")
-            elif phase == Phase.CRUISE and not ap_engaged:
-                lim(min(self.hand_fly_max, 2.0) if hand_fly else 1.0, "hand-flown")
+                lim(max(4.0, self.cruise_min_rate), "descent")
             # the autopilot's small course corrections (bank up to 15 deg) are not a reason to slow down
             bank_lim, yaw_lim = (15.0, 3.0) if ap_engaged else (5.0, self.max_turn_rate_dps)
             if abs(st.bank_deg) >= bank_lim or abs(st.r_rate) >= yaw_lim or turn_pending:
@@ -131,8 +150,9 @@ class RatePolicy:
                 lim(1.0, "turbulence")
             if abs(st.vs_fpm) >= 1000.0 and phase == Phase.CRUISE:
                 lim(1.0, "large vertical speed")
-            if (phase in (Phase.CLIMB, Phase.CRUISE, Phase.DESCENT) and ap_engaged and cap < self.cruise_min_rate and st.alt_agl_ft >= 1500.0
-                    and why in ("turning", "turbulence", "large vertical speed", "low altitude")):
+            if (phase in (Phase.CLIMB, Phase.CRUISE, Phase.DESCENT) and ap_engaged and cap < self.cruise_min_rate and not danger
+                    and why in ("turning", "turbulence", "large vertical speed", "low altitude",
+                                "waiting for ATC")):
                 cap, why = self.cruise_min_rate, why
             for t, label in ((time_to_tod_s, "top of descent"), (time_to_final_s, "the final approach")):
                 if t is None:
@@ -176,11 +196,13 @@ class RatePolicy:
               and st.alt_agl_ft >= low and abs(st.bank_deg) < bank_lim
               and abs(st.vs_fpm) < (1800.0 if sinking else 1000.0) and not turn_pending
               and abs(st.r_rate) < yaw_lim)
-        if ok and hand_fly and not ap_engaged:
-            cap = min(self.max_rate, self.hand_fly_max)
-        elif ok and ap_engaged:
+        self.reason = "" if ok and ap_engaged else (
+            "hand-flown" if not ap_engaged else "low altitude" if st.alt_agl_ft < low
+            else "turning" if turn_pending or abs(st.bank_deg) >= bank_lim or abs(st.r_rate) >= yaw_lim
+            else "large vertical speed")
+        if ok and ap_engaged:
             cap = min(self.max_rate, 4.0) if sinking else self.max_rate
-        elif phase == Phase.CRUISE and ap_engaged and not urgent and st.alt_agl_ft >= 1500.0:
+        elif phase == Phase.CRUISE and ap_engaged and not urgent and st.alt_agl_ft >= self.safe_agl_ft:
             cap = self.cruise_min_rate
         else:
             cap = 1.0
@@ -188,10 +210,11 @@ class RatePolicy:
             if r > cap:
                 break
             if time_to_tod_s is not None and time_to_tod_s < self._tod_s() * r:
+                self.reason = self.reason or "top of descent"
                 break
             want = r
         # never below the minimum on the autopilot until the approach (the safety cap handles that part)
-        if (ap_engaged and not urgent and not st.on_ground and st.alt_agl_ft >= 1500.0
+        if (ap_engaged and not urgent and not st.on_ground and st.alt_agl_ft >= self.safe_agl_ft
                 and phase in (Phase.CLIMB, Phase.CRUISE, Phase.DESCENT)):
             want = max(want, min(self.cruise_min_rate, self.max_rate))
         if want > self._current:       # increase: only after dwell
@@ -579,6 +602,9 @@ class Pilot:
         self.ok = False
         self.alerts: list = []
         self.hand_fly = False
+        self.airdata, self._pitot_on = AirspeedCheck(), False
+        self._danger_until, self._danger_why = -1e9, ""
+        self._clear_wait, self._clear_skip = 0.0, False
         self.ap_ok = True
         self._seq: Optional[_Sequence] = None
         self._start_attempt = 0
@@ -897,6 +923,7 @@ class Pilot:
         if self._sim_t0 is None:
             self._sim_t0 = st.t
         self.state = st
+        self._airspeed_watch(st)
         if prev is None:
             self._begin()
             self._mind_update(st)           # the very first tick: explain the preflight right away
@@ -1053,6 +1080,25 @@ class Pilot:
         if self.terrain.failed and not self._terrain_floor:
             self._terrain_floor = -1.0
             self._event("terrain_unknown")
+
+    def _airspeed_watch(self, st: State) -> None:
+        """Pitot heat on once airborne; a frozen airspeed is replaced by an estimate (see airdata)."""
+        if st.on_ground:
+            self._pitot_on = False
+        elif not self._pitot_on and self.phase in AIR_PHASES:
+            self._pitot_on = True
+            self.sim.event("PITOT_HEAT_ON")
+        was = self.airdata.bad
+        if self.airdata.update(st) and not was:
+            self.sim.event("PITOT_HEAT_ON")
+            self._event("airspeed_invalid", estimate_kt=round(st.ias_kt))
+            if self.bus is not None:
+                self.bus.raise_alarm("airspeed", "warn", "Die Fahrtanzeige haengt (Staurohr vereist?). Pitotheizung "
+                                     "ist an, es wird mit geschaetzter Fahrt geflogen.", sound=True)
+        elif was and not self.airdata.bad:
+            self._event("airspeed_ok")
+            if self.bus is not None:
+                self.bus.clear_alarm("airspeed")
 
     def _frozen(self, st: State, dt: float) -> bool:
         """Position and heading unchanged although the sim reports speed: no live data any more."""
@@ -1299,6 +1345,9 @@ class Pilot:
         if enroute:
             d = geo.distance_m(st.lat, st.lon, self.arr_rw.threshold_lat, self.arr_rw.threshold_lon)
             final = (d - self.rate.final_lead_nm * NM) / (max(st.gs_kt, 40.0) * geo.KT_TO_MS)
+            togo = (getattr(self.ctl, "status", None) or {}).get("dist_to_go_nm")
+            if togo is not None:        # along the route: it may pass the field before the final fix
+                final = (togo - 1.0) * NM / (max(st.gs_kt, 40.0) * geo.KT_TO_MS)
         floor = getattr(self.ctl, "floor_ft", 0.0)     # safe altitude: highest ground ahead + 1000 ft
         return dict(terrain_close=enroute and floor > 0.0 and st.alt_msl_ft < floor - 500.0,
                     ap_engaged=bool(st.ap_master and mode == "ap"), hand_fly=(mode != "ap"),
@@ -1322,7 +1371,21 @@ class Pilot:
         ctx = self._rate_ctx(st)
         cap, why = pol.safety_cap(st, self.phase, **ctx)
         forced = False
-        if (pol.mode == "unlocked" and self.phase in (Phase.CLIMB, Phase.CRUISE, Phase.DESCENT)
+        danger = pol.danger(st, self.phase, ap_engaged=ctx["ap_engaged"], terrain_close=ctx["terrain_close"])
+        if not danger and not st.on_ground and self.prompts is not None \
+                and getattr(self.prompts, "alarmed", False):
+            danger = "waiting for you"
+        if danger:                              # hold 1x a moment longer: wait until it is steady again
+            self._danger_why, self._danger_until = danger, st.t + 15.0
+        elif st.t < self._danger_until and self.phase in (Phase.CLIMB, Phase.CRUISE, Phase.DESCENT):
+            danger = self._danger_why
+        pol.reason = ""
+        if danger:
+            want = pol.snap(pol.user_rate)
+            eff, forced = 1.0, pol.mode != "auto" and want > 1.0
+            cap, why = 1.0, danger
+            pol.force_one(st.t)
+        elif (pol.mode == "unlocked" and self.phase in (Phase.CLIMB, Phase.CRUISE, Phase.DESCENT)
                 and not (self.engine_out or self.diverting or st.t < self._rate_urgent_until)):
             # the user lifted the advisory limits; approach, landing, ground and emergencies still slow down
             eff = pol.snap(pol.user_rate if pol.user_rate > 1.0 else pol.max_rate)
@@ -1341,6 +1404,7 @@ class Pilot:
                 eff = 2.0
             elif not (self.phase == Phase.CRUISE or (self.phase in (Phase.CLIMB, Phase.DESCENT) and ctx["ap_engaged"])) or urgent:
                 eff = 1.0
+                pol.reason = why
                 pol.force_one(st.t)
             else:
                 eff = pol.target(st, self.phase, ap_engaged=ctx["ap_engaged"], hand_fly=ctx["hand_fly"],
@@ -1353,7 +1417,8 @@ class Pilot:
             if eff > st.sim_rate:
                 pol._last_change = st.t
             pol._current = eff
-            self._event("rate", rate=eff, why=why if forced else pol.mode)
+            real = why if why and eff <= pol.floor(cap) + 1e-6 else (pol.reason or why or "max rate")
+            self._event("rate", rate=eff, why=real, mode=pol.mode)
         self._rate_info = {"target": eff, "cap": cap, "cap_reason": why, "forced": forced}
         if self.bus is None:
             return
@@ -1741,7 +1806,8 @@ class Pilot:
                 self._said += 1
                 self._event("announce", n=self._said)
                 self.intercom()
-            if self._said >= 2 and self._say_t >= 10.0 and (not self._prompted() or self._say_t >= 45.0):
+            if self._said >= 2 and self._say_t >= 10.0 \
+                    and ((not self._prompted() and not self._taxi_held()) or self._say_t >= 90.0):
                 self.sub = "next"
             return Controls(throttle=0.0, brake_left=1.0, brake_right=1.0)
         if self.sub == "next":
@@ -1781,6 +1847,8 @@ class Pilot:
                 return Controls(parking_brake=False)
             return Controls()                     # no commands at all: the user has the aircraft
         if self.sub == "drive":
+            if self._wait_clearance(dt):
+                return Controls(throttle=0.0, brake_left=1.0, brake_right=1.0)
             c = self.taxi.update(st, dt)
             if self.taxi.done:
                 self.sub = "next"
@@ -1841,6 +1909,26 @@ class Pilot:
     def _prompted(self) -> bool:
         """True while the game's mission panel still asks for Enter (announcement not done yet)."""
         return bool(self.prompts is not None and self.prompts.pending)
+
+    def _taxi_held(self) -> bool:
+        """The mission panel says "Wait for clearance" or still wants the taxi call on the radio."""
+        return bool(getattr(self.prompts, "taxi_hold", False))
+
+    def _wait_clearance(self, dt: float, limit_s: float = 90.0) -> bool:
+        """True: stand still. After ``limit_s`` we roll anyway, so a misread panel never traps us."""
+        if not self._taxi_held():
+            self._clear_wait, self._clear_skip = 0.0, False
+            return False
+        if self._clear_skip:
+            return False
+        if self._clear_wait == 0.0:
+            self._event("taxi_wait_clearance")
+        self._clear_wait += dt
+        if self._clear_wait < limit_s:
+            return True
+        self._clear_skip = True
+        self._event("taxi_clearance_timeout", waited_s=round(self._clear_wait))
+        return False
 
     def _ph_takeoff(self, st: State, dt: float) -> Controls:
         if self.prompts is not None and self.ctl is None and st.on_ground and st.gs_kt < 3.0:
@@ -2303,6 +2391,8 @@ class Pilot:
             self.sub = "drive"
             return Controls(flaps=0.0, parking_brake=False)
         if self.sub == "drive":
+            if self._wait_clearance(dt):
+                return Controls(throttle=0.0, brake_left=1.0, brake_right=1.0)
             c = self.taxi.update(st, dt)
             if self.taxi.done:
                 if self._taxi_name == "hold":

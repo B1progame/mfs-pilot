@@ -149,6 +149,7 @@ def test_unlocked_ignores_the_advisory_limit_in_cruise_only():
     pilot.rate.mode, pilot.rate.user_rate = "unlocked", 8.0
     st.on_ground, st.alt_agl_ft, st.sim_rate = False, 2000.0, 1.0
     pilot.phase = Phase.CRUISE
+    st.ap_master, pilot.ctl = True, type("Ap", (), {"mode": "ap", "status": {}, "floor_ft": 0.0})()
     sim.set_sim_rate(1.0)
     pilot._rate_set_t = -99.0
     pilot._manage_rate(st)
